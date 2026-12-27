@@ -10,6 +10,7 @@
  */
 
 import { DEFAULT_BUCKETS, DEFAULT_SORT, SORT_KEYS, isBucketId, type BucketId } from './queueBuckets.ts';
+import { isRoleKind, type RoleKind } from './roleSignals.ts';
 
 export interface QueuePrefs {
     /** Empty means "All stages", which is a choice Richard can make and keep. */
@@ -19,6 +20,10 @@ export interface QueuePrefs {
     source?: string;
     run?: string;
     sort: string;
+    /** Role kinds picked (AI, Backend, FDE, Founding, Full Stack). Empty means every kind. */
+    kinds: RoleKind[];
+    /** Show only VC-backed roles. */
+    vcOnly: boolean;
 }
 
 export const QUEUE_PREFS_KEY = 'dashboard_queue_prefs_v2';
@@ -34,7 +39,7 @@ function browserStorage(): PrefsStorage | null {
 }
 
 export function defaultQueuePrefs(): QueuePrefs {
-    return { buckets: [...DEFAULT_BUCKETS], lanes: [], sort: DEFAULT_SORT };
+    return { buckets: [...DEFAULT_BUCKETS], lanes: [], sort: DEFAULT_SORT, kinds: [], vcOnly: false };
 }
 
 function optionalString(value: unknown): string | undefined {
@@ -67,6 +72,8 @@ export function parseQueuePrefs(raw: string | null): QueuePrefs {
         source: optionalString(stored.source),
         run: optionalString(stored.run),
         sort: typeof stored.sort === 'string' && SORT_KEYS.includes(stored.sort) ? stored.sort : DEFAULT_SORT,
+        kinds: Array.isArray(stored.kinds) ? stored.kinds.filter(isRoleKind) : [],
+        vcOnly: stored.vcOnly === true,
     };
 }
 

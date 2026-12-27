@@ -6,7 +6,8 @@ import { BucketChip } from './BucketChip';
 import { DuplicateChip } from './DuplicateChip';
 import { ReturnChip } from './ReturnChip';
 import { RoleTags } from './RoleTags';
-import { YcBadge } from './YcBadge';
+import { VcBadge } from './YcBadge';
+import { vcBacker } from './roleSignals';
 import { cardMeta } from './cardText';
 import { scoreColorVar, freshnessColorVar, freshnessHint, freshnessShortFor } from './dashboardTokens';
 import { bucketOf, dropReasonLabel, laneShort, statusLabel } from './queueBuckets';
@@ -47,6 +48,7 @@ export function ApplicationCard({ application, selected = false, showBucket = tr
         TRACKING_BUCKETS.includes(bucket) && SET_ASIDE_STATUSES.includes(application.status)
             ? statusLabel(application.status)
             : null;
+    const backer = vcBacker(application);
     const skill = hasSkillMatch(application.skill_match) ? application.skill_match.summary : null;
 
     return (
@@ -60,17 +62,17 @@ export function ApplicationCard({ application, selected = false, showBucket = tr
             style={{
                 borderBottom: '1px solid var(--db-border)',
                 background: selected ? 'color-mix(in srgb, var(--db-accent) 10%, transparent)' : undefined,
-                boxShadow: selected ? 'inset 3px 0 0 var(--db-accent)' : undefined,
+                boxShadow: selected ? 'inset 3px 0 0 var(--db-accent)' : backer ? 'inset 4px 0 0 var(--db-vc)' : undefined,
             }}
         >
             <div className="flex items-start justify-between gap-2">
                 <span className="font-medium leading-snug line-clamp-2">{application.title}</span>
                 {application.score !== null && (
                     <span
-                        className="text-xs font-semibold shrink-0 mt-0.5 px-1.5 py-0.5 rounded-md tabular-nums"
+                        className="text-sm font-bold shrink-0 mt-0.5 px-2 py-0.5 rounded-md tabular-nums"
                         style={{
-                            color: scoreColorVar(application.score, application.source),
-                            background: `color-mix(in srgb, ${scoreColorVar(application.score, application.source)} 14%, transparent)`,
+                            color: scoreColorVar(application.score),
+                            background: `color-mix(in srgb, ${scoreColorVar(application.score)} 18%, transparent)`,
                         }}
                         title={`Score ${application.score}`}
                     >
@@ -107,6 +109,7 @@ export function ApplicationCard({ application, selected = false, showBucket = tr
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
+                {backer && <VcBadge backer={backer} />}
                 {showBucket && <BucketChip bucket={bucket} />}
                 {isDuplicate(application) && <DuplicateChip />}
                 <ReturnChip application={application} />
@@ -132,7 +135,6 @@ export function ApplicationCard({ application, selected = false, showBucket = tr
                     </span>
                 )}
                 <RoleTags tags={application.tags} inline />
-                {application.source === 'ycombinator' && <YcBadge />}
                 {skill && (
                     <span
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] whitespace-nowrap"

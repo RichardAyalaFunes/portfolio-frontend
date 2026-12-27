@@ -3,13 +3,23 @@
 /* Job dashboard -- graphite dark, scoped so it never bleeds into the other
    sub-apps. See DESIGN_SYSTEM.md "Adding a new sub-app route". */
 .dashboard-scope {
-    --db-bg: #0b0e14;
-    --db-surface: #141821;
-    --db-surface-2: #1b2130;
-    --db-border: #262d3d;
-    --db-text: #e6e9f0;
-    --db-muted: #98a2b5;
-    --db-accent: #5b9dff;
+    /* Neutral slate: no tint in the greys, so the score and VC colors are the only color on a row. */
+    --db-bg: #0f1115;
+    --db-surface: #171a20;
+    --db-surface-2: #21252d;
+    --db-border: #2c313b;
+    --db-text: #f1f3f6;
+    --db-muted: #a3aab6;
+    --db-accent: #60a5fa;
+
+    /* Score tiers: gray < 76, yellow 76-81, green 82-89, red 90+. */
+    --db-score-low: #9ca3af;
+    --db-score-mid: #facc15;
+    --db-score-high: #34d399;
+    --db-score-top: #fb4f6b;
+
+    /* VC-backed roles: a filled badge and a stripe on the card's left edge. */
+    --db-vc: #ff8a1f;
 
     --db-band-excellent: #ffd166;
     --db-band-good: #6ee7b7;

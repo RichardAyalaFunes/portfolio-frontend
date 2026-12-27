@@ -24,6 +24,7 @@
  */
 
 import type { JobApplication } from '../../api/dashboardApi';
+import { matchesSearch, roleKinds, vcBacker, type RoleKind } from './roleSignals.ts';
 
 export type BucketId =
     | 'to_review'
@@ -208,17 +209,24 @@ export interface QueueFilter {
     source?: string;
     run?: string;
     search?: string;
+    /** Empty = every kind. A role matches when it has any of the picked kinds. */
+    kinds?: ReadonlyArray<RoleKind>;
+    /** Only roles backed by a VC (YC, Sequoia, a16z...). */
+    vcOnly?: boolean;
 }
 
-type Filterable = BucketInput & Pick<JobApplication, 'group' | 'source' | 'run_date' | 'title' | 'company'>;
+type Filterable = BucketInput &
+    Pick<JobApplication, 'group' | 'source' | 'run_date' | 'title' | 'company'> &
+    Partial<Pick<JobApplication, 'jd_url' | 'tags' | 'postings' | 'contacts' | 'notes' | 'secondary_lanes' | 'why_apply' | 'considerations' | 'requirements_excerpt'>>;
 
 function matches(app: Filterable, filter: QueueFilter, ignore?: 'buckets' | 'lanes'): boolean {
     if (ignore !== 'buckets' && filter.buckets.length > 0 && !filter.buckets.includes(bucketOf(app))) return false;
     if (ignore !== 'lanes' && filter.lanes.length > 0 && !(app.group && filter.lanes.includes(app.group))) return false;
     if (filter.source && app.source !== filter.source) return false;
     if (filter.run && app.run_date !== filter.run) return false;
-    const query = filter.search?.trim().toLowerCase();
-    if (query && !app.title.toLowerCase().includes(query) && !app.company.toLowerCase().includes(query)) return false;
+    if (filter.kinds?.length && !roleKinds(app).some((k) => filter.kinds!.includes(k))) return false;
+    if (filter.vcOnly && !vcBacker(app)) return false;
+    if (!matchesSearch(app, filter.search)) return false;
     return true;
 }
 
