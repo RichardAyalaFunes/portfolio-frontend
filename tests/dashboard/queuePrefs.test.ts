@@ -23,14 +23,14 @@ function memoryStorage(initial: Record<string, string> = {}): PrefsStorage & { d
 
 describe('queue prefs', () => {
     it('defaults to the To review bucket, every lane, newest first', () => {
-        assert.deepEqual(defaultQueuePrefs(), { buckets: ['to_review'], lanes: [], sort: 'posted_date.desc' });
+        assert.deepEqual(defaultQueuePrefs(), { buckets: ['to_review'], lanes: [], sort: 'posted_date.desc', kinds: [], vcOnly: false });
         assert.deepEqual(loadQueuePrefs(memoryStorage()), defaultQueuePrefs());
     });
 
     it('remembers what Richard picked across loads', () => {
         const storage = memoryStorage();
         saveQueuePrefs(
-            { buckets: ['to_review', 'flagged'], lanes: ['ai_engineer'], source: 'linkedin', run: '2026-10-01', sort: 'score.desc' },
+            { buckets: ['to_review', 'flagged'], lanes: ['ai_engineer'], source: 'linkedin', run: '2026-10-01', sort: 'score.desc', kinds: ['ai'], vcOnly: true },
             storage,
         );
         assert.deepEqual(loadQueuePrefs(storage), {
@@ -39,12 +39,14 @@ describe('queue prefs', () => {
             source: 'linkedin',
             run: '2026-10-01',
             sort: 'score.desc',
+            kinds: ['ai'],
+            vcOnly: true,
         });
     });
 
     it('keeps an explicit "All stages" choice instead of snapping back to the default', () => {
         const storage = memoryStorage();
-        saveQueuePrefs({ buckets: [], lanes: [], sort: 'posted_date.desc' }, storage);
+        saveQueuePrefs({ buckets: [], lanes: [], sort: 'posted_date.desc', kinds: [], vcOnly: false }, storage);
         assert.deepEqual(loadQueuePrefs(storage).buckets, []);
     });
 
@@ -62,7 +64,7 @@ describe('queue prefs', () => {
         assert.deepEqual(parseQueuePrefs('null'), defaultQueuePrefs());
         assert.deepEqual(parseQueuePrefs('42'), defaultQueuePrefs());
         const odd = parseQueuePrefs(JSON.stringify({ buckets: 'to_review', lanes: [1, 'ai_engineer'], source: 5, run: '', sort: 'bogus' }));
-        assert.deepEqual(odd, { buckets: ['to_review'], lanes: ['ai_engineer'], source: undefined, run: undefined, sort: 'posted_date.desc' });
+        assert.deepEqual(odd, { buckets: ['to_review'], lanes: ['ai_engineer'], source: undefined, run: undefined, sort: 'posted_date.desc', kinds: [], vcOnly: false });
     });
 
     it('works when storage is missing or throws', () => {

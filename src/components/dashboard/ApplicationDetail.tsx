@@ -3,7 +3,9 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom
 import { ArrowLeft, ExternalLink, MoreVertical, ChevronDown } from 'lucide-react';
 import { dashboardApi, type JobApplication, type RoleContact } from '../../api/dashboardApi';
 import { BucketChip } from './BucketChip';
-import { YcBadge } from './YcBadge';
+import { VcBadge } from './YcBadge';
+import { vcBacker } from './roleSignals';
+import { scoreColorVar } from './dashboardTokens';
 import { ContactList } from './ContactList';
 import { ReviewActions } from './ReviewActions';
 import { RoleFormSection } from './RoleFormSection';
@@ -247,9 +249,9 @@ function LoadedApplicationDetail({ applicationId }: { applicationId: string }) {
                             Posting closed
                         </span>
                     )}
-                    {current.source === 'ycombinator' && <YcBadge />}
+                    {vcBacker(current) && <VcBadge backer={vcBacker(current)!} />}
                     {current.score !== null && (
-                        <span className="text-xs" style={{ color: 'var(--db-muted)' }}>
+                        <span className="text-xs font-semibold" style={{ color: scoreColorVar(current.score) }}>
                             Score {current.score}
                         </span>
                     )}

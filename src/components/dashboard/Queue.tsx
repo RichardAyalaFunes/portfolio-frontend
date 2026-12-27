@@ -20,8 +20,10 @@ import {
     laneCounts,
     laneLabel,
     sortApplications,
+    type BucketId,
     type QueueFilter,
 } from './queueBuckets';
+import { ROLE_KINDS, roleKinds } from './roleSignals';
 import { clampDrawerWidth, loadDrawerWidth, saveDrawerWidth } from './drawerWidth';
 import { loadQueuePrefs, saveQueuePrefs, type QueuePrefs } from './queuePrefs';
 import { useApplications } from './useApplications';
@@ -29,6 +31,26 @@ import { useApplications } from './useApplications';
 const FRESHNESS_ORDER = ['Last 2 days', '3 to 7 days', '8 to 30 days', 'Older', 'Undated'];
 
 const NO_APPLICATIONS: JobApplication[] = [];
+
+/** One-tap views over the bucket filter: what he reads most (review, apply, then the ones to update). */
+const QUICK_VIEWS: ReadonlyArray<{ label: string; buckets: ReadonlyArray<BucketId> }> = [
+    { label: 'To review', buckets: ['to_review'] },
+    { label: 'Flagged', buckets: ['flagged'] },
+    { label: 'To apply', buckets: ['to_apply'] },
+    { label: 'Applied', buckets: ['applied'] },
+    { label: 'Interviewing', buckets: ['interviewing', 'offer'] },
+    { label: 'All', buckets: [] },
+];
+
+function sameBuckets(a: ReadonlyArray<BucketId>, b: ReadonlyArray<BucketId>): boolean {
+    return a.length === b.length && a.every((x) => b.includes(x));
+}
+
+function chipStyle(on: boolean): CSSProperties {
+    return on
+        ? { minHeight: 32, background: 'var(--db-text)', color: 'var(--db-bg)', border: '1px solid var(--db-text)' }
+        : { minHeight: 32, background: 'var(--db-surface-2)', color: 'var(--db-text)', border: '1px solid var(--db-border)' };
+}
 
 function toggle<T>(list: ReadonlyArray<T>, item: T): T[] {
     return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
@@ -103,7 +125,15 @@ export function Queue({ refreshToken }: QueueProps) {
     );
 
     const filter: QueueFilter = useMemo(
-        () => ({ buckets: prefs.buckets, lanes: prefs.lanes, source: prefs.source, run: prefs.run, search }),
+        () => ({
+            buckets: prefs.buckets,
+            lanes: prefs.lanes,
+            source: prefs.source,
+            run: prefs.run,
+            search,
+            kinds: prefs.kinds,
+            vcOnly: prefs.vcOnly,
+        }),
         [prefs, search],
     );
 
@@ -132,7 +162,15 @@ export function Queue({ refreshToken }: QueueProps) {
         [lanes, laneTotals],
     );
 
+    const kindCounts = useMemo(() => {
+        const base = filterApplications(all, { ...filter, kinds: [] });
+        return Object.fromEntries(ROLE_KINDS.map((k) => [k.id, base.filter((a) => roleKinds(a).includes(k.id)).length]));
+    }, [all, filter]);
+    const vcCount = useMemo(() => filterApplications(all, { ...filter, vcOnly: true }).length, [all, filter]);
+
     const groupedSections = useMemo(() => {
+        // Sorted by score, the list is one ranking: date headers would break it up.
+        if (prefs.sort === 'score.desc') return filtered.length ? [{ key: 'By score', items: filtered }] : [];
         const buckets = new Map<string, JobApplication[]>();
         for (const app of filtered) {
             const key = freshnessGroup(app.posted_date);
@@ -140,15 +178,12 @@ export function Queue({ refreshToken }: QueueProps) {
             buckets.get(key)!.push(app);
         }
         return FRESHNESS_ORDER.filter((key) => buckets.has(key)).map((key) => ({ key, items: buckets.get(key)! }));
-    }, [filtered]);
+    }, [filtered, prefs.sort]);
 
     const sheetFilters: Filters = { source: prefs.source, run: prefs.run, sort: prefs.sort };
     const activeChips: Array<{ key: keyof Filters; label: string }> = [
         ...(prefs.source ? [{ key: 'source' as const, label: prefs.source }] : []),
         ...(prefs.run ? [{ key: 'run' as const, label: `Run ${prefs.run}` }] : []),
-        ...(prefs.sort !== DEFAULT_SORT
-            ? [{ key: 'sort' as const, label: SORT_OPTIONS.find((o) => o.value === prefs.sort)?.label ?? prefs.sort }]
-            : []),
     ];
 
     function applySheet(next: Filters) {
@@ -184,6 +219,25 @@ export function Queue({ refreshToken }: QueueProps) {
                 />
 
                 <div className="flex flex-col gap-2 px-4 py-3" style={{ borderBottom: '1px solid var(--db-border)' }}>
+                    <div className="flex gap-1.5 flex-wrap" role="group" aria-label="Quick views">
+                        {QUICK_VIEWS.map((v) => {
+                            const on = sameBuckets(prefs.buckets, v.buckets);
+                            const n = v.buckets.length ? v.buckets.reduce((s, b) => s + counts[b], 0) : null;
+                            return (
+                                <button
+                                    key={v.label}
+                                    onClick={() => setPrefs((p) => ({ ...p, buckets: [...v.buckets] }))}
+                                    aria-pressed={on}
+                                    className="px-2.5 py-1 rounded-full text-xs font-semibold"
+                                    style={chipStyle(on)}
+                                >
+                                    {v.label}
+                                    {n !== null && applications && <span className="ml-1 opacity-70 tabular-nums">{n}</span>}
+                                </button>
+                            );
+                        })}
+                    </div>
+
                     <FilterMenu
                         ariaLabel="Stage filter"
                         emptyLabel="All stages"
@@ -215,8 +269,8 @@ export function Queue({ refreshToken }: QueueProps) {
                             <input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search title or company"
-                                aria-label="Search title or company"
+                                placeholder="Search role, company, contact, or paste a link"
+                                aria-label="Search role, company, contact or link"
                                 className="w-full pl-9 pr-3 py-2 rounded-xl text-sm"
                             />
                         </div>
@@ -236,6 +290,53 @@ export function Queue({ refreshToken }: QueueProps) {
                                 </span>
                             )}
                         </button>
+                    </div>
+
+                    <div className="flex gap-1.5 flex-wrap items-center" role="group" aria-label="Sort">
+                        <span className="text-xs mr-1" style={{ color: 'var(--db-muted)' }}>
+                            Sort
+                        </span>
+                        {SORT_OPTIONS.map((o) => (
+                            <button
+                                key={o.value}
+                                onClick={() => setPrefs((p) => ({ ...p, sort: o.value }))}
+                                aria-pressed={prefs.sort === o.value}
+                                className="px-2.5 py-1 rounded-lg text-xs font-medium"
+                                style={chipStyle(prefs.sort === o.value)}
+                            >
+                                {o.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="flex gap-1.5 flex-wrap items-center" role="group" aria-label="Role type">
+                        <button
+                            onClick={() => setPrefs((p) => ({ ...p, vcOnly: !p.vcOnly }))}
+                            aria-pressed={prefs.vcOnly}
+                            className="px-2.5 py-1 rounded-lg text-xs font-bold"
+                            style={
+                                prefs.vcOnly
+                                    ? { minHeight: 32, background: 'var(--db-vc)', color: '#1a1206', border: '1px solid var(--db-vc)' }
+                                    : { minHeight: 32, color: 'var(--db-vc)', border: '1px solid color-mix(in srgb, var(--db-vc) 55%, transparent)' }
+                            }
+                        >
+                            ★ VC-backed {applications && <span className="opacity-70 tabular-nums">{vcCount}</span>}
+                        </button>
+                        {ROLE_KINDS.map((k) => {
+                            const on = prefs.kinds.includes(k.id);
+                            return (
+                                <button
+                                    key={k.id}
+                                    onClick={() => setPrefs((p) => ({ ...p, kinds: toggle(p.kinds, k.id) }))}
+                                    aria-pressed={on}
+                                    className="px-2.5 py-1 rounded-lg text-xs font-medium"
+                                    style={chipStyle(on)}
+                                >
+                                    {k.label}
+                                    {applications && <span className="ml-1 opacity-70 tabular-nums">{kindCounts[k.id]}</span>}
+                                </button>
+                            );
+                        })}
                     </div>
 
                     {activeChips.length > 0 && (
