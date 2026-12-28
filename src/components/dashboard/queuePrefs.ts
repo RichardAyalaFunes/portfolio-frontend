@@ -24,6 +24,8 @@ export interface QueuePrefs {
     kinds: RoleKind[];
     /** Show only VC-backed roles. */
     vcOnly: boolean;
+    /** Notion-style table with a drawer, or the older card list. */
+    layout: 'table' | 'list';
 }
 
 export const QUEUE_PREFS_KEY = 'dashboard_queue_prefs_v2';
@@ -39,7 +41,7 @@ function browserStorage(): PrefsStorage | null {
 }
 
 export function defaultQueuePrefs(): QueuePrefs {
-    return { buckets: [...DEFAULT_BUCKETS], lanes: [], sort: DEFAULT_SORT, kinds: [], vcOnly: false };
+    return { buckets: [...DEFAULT_BUCKETS], lanes: [], sort: DEFAULT_SORT, kinds: [], vcOnly: false, layout: 'table' };
 }
 
 function optionalString(value: unknown): string | undefined {
@@ -71,9 +73,14 @@ export function parseQueuePrefs(raw: string | null): QueuePrefs {
         lanes: Array.isArray(stored.lanes) ? stored.lanes.filter((lane): lane is string => typeof lane === 'string') : [],
         source: optionalString(stored.source),
         run: optionalString(stored.run),
-        sort: typeof stored.sort === 'string' && SORT_KEYS.includes(stored.sort) ? stored.sort : DEFAULT_SORT,
+        // Prefs saved before the table existed (no `layout`) move to the table's own order.
+        sort:
+            typeof stored.sort === 'string' && SORT_KEYS.includes(stored.sort) && 'layout' in stored
+                ? stored.sort
+                : DEFAULT_SORT,
         kinds: Array.isArray(stored.kinds) ? stored.kinds.filter(isRoleKind) : [],
         vcOnly: stored.vcOnly === true,
+        layout: stored.layout === 'list' ? 'list' : 'table',
     };
 }
 

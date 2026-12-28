@@ -8,6 +8,7 @@
  */
 
 import type { KnowledgePageResponse, KnowledgeSearchResponse, KnowledgeSummary } from './knowledgeTypes';
+import type { Workspace } from '../components/dashboard/workspaceModel';
 
 /** Fired on window when the server rejects the stored token, so no screen is left showing "check your connection". */
 export const UNAUTHORIZED_EVENT = 'dashboard:unauthorized';
@@ -248,6 +249,8 @@ export interface JobApplication {
     contacts: RoleContact[];
     application_form: RoleApplicationForm | Record<string, never>;
     skill_match: SkillMatchData | Record<string, never>;
+    /** Stage dates, salary, links, activity, artifacts and the notes doc (see workspaceModel.ts). */
+    workspace?: Workspace;
     /** Other interest groups this role also serves; the primary lane is `group`. */
     secondary_lanes: string[];
     /** Every search line that surfaced this role (drives the agent's per-line yield). */
@@ -486,6 +489,10 @@ export const dashboardApi = {
     },
 
     /** Undo one wrong merge: the posting leaves the role and becomes a role of its own, back in the queue. */
+    async saveWorkspace(id: string, workspace: Workspace): Promise<JobApplication> {
+        return request<JobApplication>('PUT', `/applications/${id}/workspace`, { workspace });
+    },
+
     async splitPosting(id: string, postingId: string): Promise<{ original: JobApplication; created: JobApplication }> {
         return request('POST', `/applications/${id}/split`, { posting_id: postingId });
     },
