@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
-import { Outlet, useParams } from 'react-router-dom';
+import { Outlet, useNavigate, useParams } from 'react-router-dom';
+import { TableView } from './TableView';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { dashboardApi, type JobApplication, type SearchRun } from '../../api/dashboardApi';
 import { ApplicationCard } from './ApplicationCard';
@@ -63,6 +64,7 @@ interface QueueProps {
 export function Queue({ refreshToken }: QueueProps) {
     const { applicationId } = useParams();
     const hasDetail = Boolean(applicationId);
+    const navigate = useNavigate();
 
     const { applications, error, reload, replace, add, remove } = useApplications(refreshToken);
     const [runs, setRuns] = useState<SearchRun[]>([]);
@@ -200,25 +202,46 @@ export function Queue({ refreshToken }: QueueProps) {
     const reviewCaughtUp =
         onlyBucket?.id === 'to_review' && !search.trim() && prefs.lanes.length === 0 && !prefs.source && !prefs.run;
 
+    const roleRefs = useMemo(() => all.map((a) => ({ id: a.id, label: `${a.company}: ${a.title}` })), [all]);
     const outletContext: QueueOutletContext = useMemo(
-        () => ({ onApplicationChanged: replace, onApplicationAdded: add, onApplicationRemoved: remove }),
-        [replace, add, remove],
+        () => ({ onApplicationChanged: replace, onApplicationAdded: add, onApplicationRemoved: remove, roles: roleRefs }),
+        [replace, add, remove, roleRefs],
     );
+    const isTable = prefs.layout === 'table';
 
     return (
-        <div className="lg:flex lg:h-full">
+        <div className={isTable ? 'lg:h-full' : 'lg:flex lg:h-full'}>
             <div
                 ref={drawerRef}
-                className={`${hasDetail ? 'hidden lg:flex' : 'flex'} lg:flex-col flex-col lg:w-[var(--db-drawer-w)] lg:shrink-0 relative`}
-                style={{ borderRight: '1px solid var(--db-border)', '--db-drawer-w': `${drawerWidth}px` } as CSSProperties}
+                className={
+                    isTable
+                        ? 'flex flex-col lg:h-full'
+                        : `${hasDetail ? 'hidden lg:flex' : 'flex'} lg:flex-col flex-col lg:w-[var(--db-drawer-w)] lg:shrink-0 relative`
+                }
+                style={isTable ? undefined : ({ borderRight: '1px solid var(--db-border)', '--db-drawer-w': `${drawerWidth}px` } as CSSProperties)}
             >
-                <div
-                    onMouseDown={startDrawerResize}
-                    className="hidden lg:block absolute top-0 right-0 h-full w-1.5 cursor-col-resize z-30"
-                    style={{ background: resizingDrawer ? 'var(--db-accent)' : 'transparent' }}
-                />
+                {!isTable && (
+                    <div
+                        onMouseDown={startDrawerResize}
+                        className="hidden lg:block absolute top-0 right-0 h-full w-1.5 cursor-col-resize z-30"
+                        style={{ background: resizingDrawer ? 'var(--db-accent)' : 'transparent' }}
+                    />
+                )}
 
                 <div className="flex flex-col gap-2 px-4 py-3" style={{ borderBottom: '1px solid var(--db-border)' }}>
+                    <div className="flex gap-1.5 flex-wrap items-center" role="group" aria-label="Layout">
+                        {(['table', 'list'] as const).map((l) => (
+                            <button
+                                key={l}
+                                onClick={() => setPrefs((p) => ({ ...p, layout: l }))}
+                                aria-pressed={prefs.layout === l}
+                                className="px-2.5 py-1 rounded-lg text-xs font-semibold"
+                                style={chipStyle(prefs.layout === l)}
+                            >
+                                {l === 'table' ? 'Table' : 'List'}
+                            </button>
+                        ))}
+                    </div>
                     <div className="flex gap-1.5 flex-wrap" role="group" aria-label="Quick views">
                         {QUICK_VIEWS.map((v) => {
                             const on = sameBuckets(prefs.buckets, v.buckets);
@@ -385,7 +408,10 @@ export function Queue({ refreshToken }: QueueProps) {
                             )}
                         </div>
                     )}
-                    {groupedSections.map(({ key, items }, i) => (
+                    {isTable && applications !== null && (
+                        <TableView rows={filtered} sort={prefs.sort} selectedId={applicationId} onSaved={replace} />
+                    )}
+                    {!isTable && groupedSections.map(({ key, items }, i) => (
                         <div key={key} className={i > 0 ? 'mt-6' : undefined}>
                             <FreshnessHeader label={key} />
                             {items.map((app) => (
@@ -401,13 +427,33 @@ export function Queue({ refreshToken }: QueueProps) {
                 </div>
             </div>
 
-            <div className={`${hasDetail ? 'block' : 'hidden lg:flex'} flex-1 lg:items-center lg:justify-center lg:overflow-y-auto`}>
-                {hasDetail ? (
-                    <Outlet context={outletContext} />
-                ) : (
-                    <p style={{ color: 'var(--db-muted)' }}>Select a role to see details.</p>
-                )}
-            </div>
+            {isTable ? (
+                hasDetail && (
+                    <>
+                        <div className="fixed inset-0 z-40" style={{ background: '#0008' }} onClick={() => navigate('/dashboard')} />
+                        <aside
+                            className="fixed top-0 right-0 bottom-0 z-50 overflow-y-auto"
+                            style={{ width: 'min(860px, 100vw)', background: 'var(--db-bg)', borderLeft: '1px solid var(--db-border)' }}
+                            aria-label="Role page"
+                        >
+                            <div className="flex justify-end px-4 pt-3">
+                                <button onClick={() => navigate('/dashboard')} className="text-sm px-3 rounded-lg" style={{ minHeight: 32, background: 'var(--db-surface-2)' }}>
+                                    Close
+                                </button>
+                            </div>
+                            <Outlet context={outletContext} />
+                        </aside>
+                    </>
+                )
+            ) : (
+                <div className={`${hasDetail ? 'block' : 'hidden lg:flex'} flex-1 lg:items-center lg:justify-center lg:overflow-y-auto`}>
+                    {hasDetail ? (
+                        <Outlet context={outletContext} />
+                    ) : (
+                        <p style={{ color: 'var(--db-muted)' }}>Select a role to see details.</p>
+                    )}
+                </div>
+            )}
 
             {filterSheetOpen && (
                 <FilterSheet

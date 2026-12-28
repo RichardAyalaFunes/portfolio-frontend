@@ -253,12 +253,13 @@ export function laneCounts(apps: ReadonlyArray<Filterable>, filter: QueueFilter)
 }
 
 export const SORT_OPTIONS = [
+    { value: 'smart', label: 'Best order' },
     { value: 'posted_date.desc', label: 'Newest first' },
     { value: 'posted_date.asc', label: 'Oldest first' },
     { value: 'score.desc', label: 'Highest score' },
 ] as const;
 
-export const DEFAULT_SORT = 'posted_date.desc';
+export const DEFAULT_SORT = 'smart';
 export const SORT_KEYS: ReadonlyArray<string> = SORT_OPTIONS.map((option) => option.value);
 
 export function sortApplications<T extends Pick<JobApplication, 'score' | 'posted_date'>>(
