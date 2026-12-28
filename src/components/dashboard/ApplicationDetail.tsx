@@ -4,6 +4,7 @@ import { ArrowLeft, ExternalLink, MoreVertical, ChevronDown } from 'lucide-react
 import { dashboardApi, type JobApplication, type RoleContact } from '../../api/dashboardApi';
 import { BucketChip } from './BucketChip';
 import { VcBadge } from './YcBadge';
+import { RoleWorkspace } from './RoleWorkspace';
 import { vcBacker } from './roleSignals';
 import { scoreColorVar } from './dashboardTokens';
 import { ContactList } from './ContactList';
@@ -256,6 +257,17 @@ function LoadedApplicationDetail({ applicationId }: { applicationId: string }) {
                         </span>
                     )}
                 </div>
+
+                <RoleWorkspace
+                    app={current}
+                    roles={queue?.roles ?? []}
+                    onSaved={(updated) => {
+                        setApplication(updated);
+                        setStatus(updated.status);
+                        setStage(updated.application_stage);
+                        queue?.onApplicationChanged(updated);
+                    }}
+                />
 
                 <RoleHistory application={current} onSplit={handleSplit} />
 
