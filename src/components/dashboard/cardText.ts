@@ -1,5 +1,5 @@
 /**
- * The text of a role card's second line: who, how and where, and the pay when it is
+ * The text of a role card's detail line: how and where, and the pay when it is
  * actually stated. Pure so it can be tested; the agent stores "(not stated)" in
  * salary_text when a posting has no pay, which is noise on a card.
  */
@@ -14,14 +14,14 @@ export function statedSalary(text: string | null | undefined): string | null {
     return trimmed && !NOT_STATED.test(trimmed) ? trimmed : null;
 }
 
-type CardMetaInput = Pick<JobApplication, 'company' | 'work_mode' | 'location_text' | 'salary_text'>;
+type CardMetaInput = Pick<JobApplication, 'work_mode' | 'location_text' | 'salary_text'>;
 
-/** "Company · Remote · Latin America · USD 5,500": the work mode is skipped when the location already says it. */
+/** "Remote · Latin America · USD 5,500": the work mode is skipped when the location already says it. */
 export function cardMeta(application: CardMetaInput): string {
     const location = application.location_text;
     const workMode = application.work_mode;
     const showWorkMode = workMode && !(location && location.toLowerCase().includes(workMode.toLowerCase()));
-    return [application.company, showWorkMode ? workMode : null, location, statedSalary(application.salary_text)]
+    return [showWorkMode ? workMode : null, location, statedSalary(application.salary_text)]
         .filter(Boolean)
         .join(' · ');
 }

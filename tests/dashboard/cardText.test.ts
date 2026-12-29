@@ -17,17 +17,17 @@ describe('statedSalary', () => {
 });
 
 describe('cardMeta', () => {
-    const base = { company: 'Acme', work_mode: 'Remote', location_text: 'Latin America', salary_text: null };
+    const base = { work_mode: 'Remote', location_text: 'Latin America', salary_text: null };
 
-    it('joins company, work mode, location and pay', () => {
-        assert.equal(cardMeta({ ...base, salary_text: 'USD 6,500' }), 'Acme · Remote · Latin America · USD 6,500');
+    it('joins work mode, location and pay', () => {
+        assert.equal(cardMeta({ ...base, salary_text: 'USD 6,500' }), 'Remote · Latin America · USD 6,500');
     });
 
     it("skips a work mode the location already says, and a pay that isn't stated", () => {
-        assert.equal(cardMeta({ ...base, location_text: 'Remote (LATAM)', salary_text: '(not stated)' }), 'Acme · Remote (LATAM)');
+        assert.equal(cardMeta({ ...base, location_text: 'Remote (LATAM)', salary_text: '(not stated)' }), 'Remote (LATAM)');
     });
 
     it('copes with missing fields', () => {
-        assert.equal(cardMeta({ company: 'Acme', work_mode: null, location_text: null, salary_text: null }), 'Acme');
+        assert.equal(cardMeta({ work_mode: null, location_text: null, salary_text: null }), '');
     });
 });

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { X } from 'lucide-react';
 import { DEFAULT_ROLE_PANEL_WIDTH, MIN_ROLE_PANEL_WIDTH, ROLE_PANEL_GAP, clampRolePanelWidth, loadRolePanelWidth, saveRolePanelWidth } from './drawerWidth';
 
 const KEY_STEP = 40;
@@ -64,12 +65,10 @@ export function RolePanel({ onClose, children }: { onClose: () => void; children
                     onDoubleClick={() => resize(DEFAULT_ROLE_PANEL_WIDTH)}
                     onKeyDown={onKeyDown}
                 />
-                <aside className="h-full overflow-y-auto" aria-label="Role page">
-                    <div className="flex justify-end px-4 pt-3">
-                        <button onClick={onClose} className="text-sm px-3 rounded-lg" style={{ minHeight: 32, background: 'var(--db-surface-2)' }}>
-                            Close
-                        </button>
-                    </div>
+                <aside className="h-full overflow-y-auto relative" aria-label="Role page">
+                    <button onClick={onClose} aria-label="Close" title="Close" className="db-btn db-btn--quiet db-btn--icon absolute top-4 right-4 z-10">
+                        <X size={16} />
+                    </button>
                     {children}
                 </aside>
             </div>

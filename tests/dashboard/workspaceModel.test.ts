@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    undoTracking,
+    withActivity,
     docOf,
     formatHeading,
     hasLink,
@@ -65,5 +67,24 @@ describe('hasLink', () => {
     it('sees the same posting through protocol, www and trailing slash', () => {
         assert.equal(hasLink([{ url: 'http://www.jobs.dev/1/' }], 'https://jobs.dev/1'), true);
         assert.equal(hasLink([{ url: 'https://jobs.dev/2' }], 'https://jobs.dev/1'), false);
+    });
+});
+
+describe('undoTracking', () => {
+    it('takes back one step and keeps what he typed after it', () => {
+        const role = { status: 'Approved', application_stage: 'Not applied', live_state: null, drop_stage: null, drop_reason: null, score: 90 };
+        const before = withActivity({}, 'Found', 'found', 'Search');
+        const { workspace: after } = runAction({ ...role, workspace: before }, 'applied', 'Founding');
+        const later = withActivity({ ...after, money: { want: 'USD 6k' } }, 'Emailed the CTO');
+        const undone = undoTracking(later, before, after);
+        assert.deepEqual(undone.activity?.map((e) => e.text), ['Found', 'Emailed the CTO']);
+        assert.deepEqual(undone.artifacts, []);
+        assert.deepEqual(undone.stage_dates, {});
+        assert.equal(undone.money?.want, 'USD 6k');
+    });
+
+    it('puts back stand-by and the outcome', () => {
+        assert.equal(undoTracking({}, { standby: true }, {}).standby, true);
+        assert.equal('outcome' in undoTracking({ outcome: 'Missed' }, {}, { outcome: 'Missed' }), false);
     });
 });

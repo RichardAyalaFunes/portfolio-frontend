@@ -45,12 +45,6 @@ function sameBuckets(a: ReadonlyArray<BucketId>, b: ReadonlyArray<BucketId>): bo
     return a.length === b.length && a.every((x) => b.includes(x));
 }
 
-function chipStyle(on: boolean): CSSProperties {
-    return on
-        ? { minHeight: 32, background: 'var(--db-text)', color: 'var(--db-bg)', border: '1px solid var(--db-text)' }
-        : { minHeight: 32, background: 'var(--db-surface-2)', color: 'var(--db-text)', border: '1px solid var(--db-border)' };
-}
-
 function toggle<T>(list: ReadonlyArray<T>, item: T): T[] {
     return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 }
@@ -190,11 +184,11 @@ export function Queue({ refreshToken }: QueueProps) {
         onlyBucket?.id === 'to_review' && !search.trim() && prefs.kinds.length === 0 && !prefs.vcOnly && !prefs.source && !prefs.run;
 
     const roleRefs = useMemo(() => all.map((a) => ({ id: a.id, label: `${a.company}: ${a.title}` })), [all]);
-    const outletContext: QueueOutletContext = useMemo(
-        () => ({ onApplicationChanged: replace, onApplicationAdded: add, onApplicationRemoved: remove, roles: roleRefs }),
-        [replace, add, remove, roleRefs],
-    );
     const isTable = prefs.layout === 'table';
+    const outletContext: QueueOutletContext = useMemo(
+        () => ({ onApplicationChanged: replace, onApplicationAdded: add, onApplicationRemoved: remove, roles: roleRefs, inPanel: isTable }),
+        [replace, add, remove, roleRefs, isTable],
+    );
     const isQuickView = QUICK_VIEWS.some((v) => sameBuckets(prefs.buckets, v.buckets));
     const stageMenuLabel = isQuickView ? 'More stages' : onlyBucket ? onlyBucket.label : `${prefs.buckets.length} stages`;
 
@@ -218,9 +212,9 @@ export function Queue({ refreshToken }: QueueProps) {
                 )}
 
                 {/* Two rows on a wide screen: what to look at (stage, search), then how to narrow and order it. */}
-                <div className="flex flex-col gap-2 px-4 py-2.5" style={{ borderBottom: '1px solid var(--db-border)' }}>
-                    <div className="flex gap-x-3 gap-y-2 flex-wrap items-center">
-                        <div className="relative flex gap-1.5 flex-wrap" role="group" aria-label="Stage">
+                <div className={`flex flex-col gap-2 py-4 ${isTable ? 'px-4 lg:px-6' : 'px-4'}`} style={{ borderBottom: '1px solid var(--db-line)' }}>
+                    <div className="flex gap-x-4 gap-y-2 flex-wrap items-center">
+                        <div className="relative flex gap-1 flex-wrap" style={{ marginLeft: -12 }} role="group" aria-label="Stage">
                             {QUICK_VIEWS.map((v) => {
                                 const on = sameBuckets(prefs.buckets, v.buckets);
                                 const n = v.buckets.length ? v.buckets.reduce((s, b) => s + counts[b], 0) : null;
@@ -229,11 +223,10 @@ export function Queue({ refreshToken }: QueueProps) {
                                         key={v.label}
                                         onClick={() => setPrefs((p) => ({ ...p, buckets: [...v.buckets] }))}
                                         aria-pressed={on}
-                                        className="px-2.5 py-1 rounded-full text-xs font-semibold"
-                                        style={chipStyle(on)}
+                                        className="db-tab"
                                     >
                                         {v.label}
-                                        {n !== null && applications && <span className="ml-1 opacity-70 tabular-nums">{n}</span>}
+                                        {n !== null && applications && <span className="db-count">{n}</span>}
                                     </button>
                                 );
                             })}
@@ -258,7 +251,7 @@ export function Queue({ refreshToken }: QueueProps) {
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search role, company, contact, or paste a link"
                                 aria-label="Search role, company, contact or link"
-                                className="w-full pl-9 pr-3 py-1.5 rounded-xl text-sm"
+                                className="db-input w-full" style={{ paddingLeft: 36 }}
                             />
                         </div>
                         <div className="flex gap-1" role="group" aria-label="Layout">
@@ -269,8 +262,8 @@ export function Queue({ refreshToken }: QueueProps) {
                                     aria-pressed={prefs.layout === l}
                                     aria-label={l === 'table' ? 'Table layout' : 'List layout'}
                                     title={l === 'table' ? 'Table' : 'List'}
-                                    className="px-2 rounded-lg flex items-center"
-                                    style={chipStyle(prefs.layout === l)}
+                                    className="db-tab"
+                                    style={{ padding: '0 8px' }}
                                 >
                                     {l === 'table' ? <Table2 size={16} /> : <List size={16} />}
                                 </button>
@@ -279,18 +272,14 @@ export function Queue({ refreshToken }: QueueProps) {
                     </div>
 
                     <div className="flex gap-x-3 gap-y-2 flex-wrap items-center">
-                        <div className="flex gap-1.5 flex-wrap items-center" role="group" aria-label="Role type">
+                        <div className="flex gap-1 max-lg:overflow-x-auto max-w-full lg:flex-wrap items-center" style={{ marginLeft: -8 }} role="group" aria-label="Role type">
                             <button
                                 onClick={() => setPrefs((p) => ({ ...p, vcOnly: !p.vcOnly }))}
                                 aria-pressed={prefs.vcOnly}
-                                className="px-2.5 py-1 rounded-lg text-xs font-bold"
-                                style={
-                                    prefs.vcOnly
-                                        ? { minHeight: 32, background: 'var(--db-vc)', color: '#1a1206', border: '1px solid var(--db-vc)' }
-                                        : { minHeight: 32, color: 'var(--db-vc)', border: '1px solid color-mix(in srgb, var(--db-vc) 55%, transparent)' }
-                                }
+                                className="db-tab db-tab--small"
+                                style={vcCount > 0 ? { color: 'var(--db-vc)' } : undefined}
                             >
-                                ★ VC-backed {applications && <span className="opacity-70 tabular-nums">{vcCount}</span>}
+                                ★ VC-backed {applications && <span className="db-count">{vcCount}</span>}
                             </button>
                             {ROLE_KINDS.map((k) => {
                                 const on = prefs.kinds.includes(k.id);
@@ -299,11 +288,10 @@ export function Queue({ refreshToken }: QueueProps) {
                                         key={k.id}
                                         onClick={() => setPrefs((p) => ({ ...p, kinds: toggle(p.kinds, k.id) }))}
                                         aria-pressed={on}
-                                        className="px-2.5 py-1 rounded-lg text-xs font-medium"
-                                        style={chipStyle(on)}
+                                        className="db-tab db-tab--small"
                                     >
                                         {k.label}
-                                        {applications && <span className="ml-1 opacity-70 tabular-nums">{kindCounts[k.id]}</span>}
+                                        {applications && <span className="db-count">{kindCounts[k.id]}</span>}
                                     </button>
                                 );
                             })}
@@ -311,8 +299,7 @@ export function Queue({ refreshToken }: QueueProps) {
                         {activeChips.map(({ key, label }) => (
                             <span
                                 key={key}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs"
-                                style={{ background: 'var(--db-surface-2)' }}
+                                className="db-tag"
                             >
                                 {label}
                                 <button onClick={() => clearChip(key)} aria-label={`Remove ${label}`} style={{ minHeight: 0 }}>
@@ -320,32 +307,32 @@ export function Queue({ refreshToken }: QueueProps) {
                                 </button>
                             </span>
                         ))}
-                        <div className={`flex gap-1.5 flex-wrap items-center ${isTable ? 'lg:ml-auto' : ''}`} role="group" aria-label="Sort">
-                            <span className="text-xs mr-1" style={{ color: 'var(--db-muted)' }}>
+                        <div className="flex gap-2 items-center ml-auto">
+                            <label className="flex items-center gap-2 db-meta" style={{ color: 'var(--db-faint)' }}>
                                 Sort
-                            </span>
-                            {SORT_OPTIONS.map((o) => (
-                                <button
-                                    key={o.value}
-                                    onClick={() => setPrefs((p) => ({ ...p, sort: o.value }))}
-                                    aria-pressed={prefs.sort === o.value}
-                                    className="px-2.5 py-1 rounded-lg text-xs font-medium"
-                                    style={chipStyle(prefs.sort === o.value)}
+                                <select
+                                    value={prefs.sort}
+                                    onChange={(e) => {
+                                        const next = SORT_OPTIONS.find((o) => o.value === e.target.value);
+                                        if (next) setPrefs((p) => ({ ...p, sort: next.value }));
+                                    }}
+                                    className="db-input"
                                 >
-                                    {o.label}
-                                </button>
-                            ))}
+                                    {SORT_OPTIONS.map((o) => (
+                                        <option key={o.value} value={o.value}>{o.label}</option>
+                                    ))}
+                                </select>
+                            </label>
                             <button
                                 onClick={() => setFilterSheetOpen(true)}
-                                className="relative shrink-0 px-2 rounded-lg flex items-center"
-                                style={chipStyle(false)}
+                                className="db-btn db-btn--quiet db-btn--icon relative"
                                 aria-label="Source and run filters"
                                 title="Source and run"
                             >
                                 <SlidersHorizontal size={16} />
                                 {activeChips.length > 0 && (
                                     <span
-                                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[10px] flex items-center justify-center"
+                                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full db-meta flex items-center justify-center"
                                         style={{ background: 'var(--db-accent)', color: '#0b0e14' }}
                                     >
                                         {activeChips.length}
@@ -388,7 +375,7 @@ export function Queue({ refreshToken }: QueueProps) {
                         <TableView rows={filtered} sort={prefs.sort} selectedId={applicationId} onSaved={replace} />
                     )}
                     {!isTable && groupedSections.map(({ key, items }, i) => (
-                        <div key={key} className={i > 0 ? 'mt-6' : undefined}>
+                        <div key={key} className={i > 0 ? 'mt-4' : undefined}>
                             <FreshnessHeader label={key} />
                             {items.map((app) => (
                                 <ApplicationCard
@@ -410,11 +397,11 @@ export function Queue({ refreshToken }: QueueProps) {
                     </RolePanel>
                 )
             ) : (
-                <div className={`${hasDetail ? 'block' : 'hidden lg:flex'} flex-1 lg:items-center lg:justify-center lg:overflow-y-auto`}>
+                <div className={`${hasDetail ? 'block' : 'hidden lg:flex'} flex-1 lg:min-w-0 lg:overflow-y-auto`}>
                     {hasDetail ? (
                         <Outlet context={outletContext} />
                     ) : (
-                        <p style={{ color: 'var(--db-muted)' }}>Select a role to see details.</p>
+                        <p className="m-auto" style={{ color: 'var(--db-muted)' }}>Select a role to see details.</p>
                     )}
                 </div>
             )}

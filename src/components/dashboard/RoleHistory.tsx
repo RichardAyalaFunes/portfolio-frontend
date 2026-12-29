@@ -22,19 +22,16 @@ export function RoleHistory({ application, onSplit }: RoleHistoryProps) {
 
     const color = banner ? toneColor(banner.tone) : 'var(--db-muted)';
     return (
-        <div className="mt-4 flex flex-col gap-3">
+        <div className="flex flex-col gap-2 items-start">
             {banner && (
                 <div
-                    className="p-3 rounded-xl text-sm"
-                    style={{
-                        background: `color-mix(in srgb, ${color} 12%, transparent)`,
-                        border: `1px solid color-mix(in srgb, ${color} 40%, transparent)`,
-                    }}
+                    className="p-4 rounded-xl w-full"
+                    style={{ background: 'var(--db-surface)' }}
                 >
-                    <p className="font-medium mb-1" style={{ color }}>
+                    <h2 className="db-heading" style={{ color }}>
                         ↻ {banner.headline}
-                    </p>
-                    <p style={{ color: 'var(--db-text)' }}>{banner.detail}</p>
+                    </h2>
+                    <p className="db-body mt-1">{banner.detail}</p>
                 </div>
             )}
             <History application={application} today={today} />
@@ -49,14 +46,14 @@ function History({ application, today }: { application: JobApplication; today: s
     if (entries.length < 2) return null;
     return (
         <div>
-            <button onClick={() => setOpen((v) => !v)} className="text-sm underline" style={{ color: 'var(--db-muted)', minHeight: 0 }}>
+            <button onClick={() => setOpen((v) => !v)} className="db-body underline" style={{ color: 'var(--db-muted)', minHeight: 0 }}>
                 {open ? 'Hide history' : `Show history (${entries.length - 1} comeback${entries.length - 1 === 1 ? '' : 's'})`}
             </button>
             {open && (
-                <ol className="mt-2 flex flex-col gap-3 text-sm" style={{ borderLeft: '2px solid var(--db-border)', paddingLeft: 12 }}>
+                <ol className="mt-2 flex flex-col gap-4 db-body" style={{ borderLeft: '2px solid var(--db-border)', paddingLeft: 16 }}>
                     {entries.map((entry) => (
                         <li key={entry.key}>
-                            <p className="font-medium">
+                            <p className="db-body font-medium">
                                 {shortDate(entry.date, today) ?? 'Unknown date'} · {entry.title}
                                 {entry.url && (
                                     <a
@@ -72,7 +69,7 @@ function History({ application, today }: { application: JobApplication; today: s
                                 )}
                             </p>
                             {entry.lines.map((line) => (
-                                <p key={line} className="text-[13px]" style={{ color: 'var(--db-muted)' }}>
+                                <p key={line} className="db-meta" style={{ color: 'var(--db-muted)' }}>
                                     {line}
                                 </p>
                             ))}
@@ -114,12 +111,12 @@ function SplitPostings({
 
     return (
         <div>
-            <button onClick={() => setOpen((v) => !v)} className="text-sm underline" style={{ color: 'var(--db-muted)', minHeight: 0 }}>
+            <button onClick={() => setOpen((v) => !v)} className="db-body underline" style={{ color: 'var(--db-muted)', minHeight: 0 }}>
                 {open ? 'Close' : 'Not the same role? Split a posting off'}
             </button>
             {open && (
-                <div className="mt-2 flex flex-col gap-2 text-sm">
-                    <p style={{ color: 'var(--db-muted)' }}>
+                <div className="mt-2 flex flex-col gap-2 db-body">
+                    <p className="db-body" style={{ color: 'var(--db-muted)' }}>
                         Postings are merged when company and title match. If one of these is a different opening, move it to a role of its own. It goes back to your queue; your notes and verdict stay here.
                     </p>
                     {postings.map((posting) => (
