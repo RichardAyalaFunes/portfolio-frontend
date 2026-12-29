@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import { Outlet, useNavigate, useParams } from 'react-router-dom';
 import { TableView } from './TableView';
-import { Search, SlidersHorizontal, X } from 'lucide-react';
+import { List, Search, SlidersHorizontal, Table2, X } from 'lucide-react';
 import { dashboardApi, type JobApplication, type SearchRun } from '../../api/dashboardApi';
 import { ApplicationCard } from './ApplicationCard';
 import { FilterMenu, type FilterMenuGroup } from './FilterMenu';
@@ -13,13 +13,10 @@ import {
     BUCKETS,
     BUCKET_BY_ID,
     BUCKET_GROUPS,
-    DEFAULT_SORT,
     SORT_OPTIONS,
     bucketCounts,
     filterApplications,
     isBucketId,
-    laneCounts,
-    laneLabel,
     sortApplications,
     type BucketId,
     type QueueFilter,
@@ -117,10 +114,6 @@ export function Queue({ refreshToken }: QueueProps) {
 
     const all = applications ?? NO_APPLICATIONS;
 
-    const lanes = useMemo(
-        () => [...new Set([...all.map((a) => a.group).filter((g): g is string => Boolean(g)), ...prefs.lanes])].sort(),
-        [all, prefs.lanes],
-    );
     const sources = useMemo(
         () => [...new Set(all.map((a) => a.source).filter((s): s is string => Boolean(s)))].sort(),
         [all],
@@ -129,7 +122,6 @@ export function Queue({ refreshToken }: QueueProps) {
     const filter: QueueFilter = useMemo(
         () => ({
             buckets: prefs.buckets,
-            lanes: prefs.lanes,
             source: prefs.source,
             run: prefs.run,
             search,
@@ -141,7 +133,6 @@ export function Queue({ refreshToken }: QueueProps) {
 
     const filtered = useMemo(() => sortApplications(filterApplications(all, filter), prefs.sort), [all, filter, prefs.sort]);
     const counts = useMemo(() => bucketCounts(all, filter), [all, filter]);
-    const laneTotals = useMemo(() => laneCounts(all, filter), [all, filter]);
 
     const bucketGroups: FilterMenuGroup[] = useMemo(
         () =>
@@ -157,11 +148,6 @@ export function Queue({ refreshToken }: QueueProps) {
                 })),
             })),
         [counts],
-    );
-
-    const laneGroups: FilterMenuGroup[] = useMemo(
-        () => [{ id: 'lanes', options: lanes.map((lane) => ({ id: lane, label: laneLabel(lane), count: laneTotals[lane] ?? 0 })) }],
-        [lanes, laneTotals],
     );
 
     const kindCounts = useMemo(() => {
@@ -182,25 +168,25 @@ export function Queue({ refreshToken }: QueueProps) {
         return FRESHNESS_ORDER.filter((key) => buckets.has(key)).map((key) => ({ key, items: buckets.get(key)! }));
     }, [filtered, prefs.sort]);
 
-    const sheetFilters: Filters = { source: prefs.source, run: prefs.run, sort: prefs.sort };
+    const sheetFilters: Filters = { source: prefs.source, run: prefs.run };
     const activeChips: Array<{ key: keyof Filters; label: string }> = [
         ...(prefs.source ? [{ key: 'source' as const, label: prefs.source }] : []),
         ...(prefs.run ? [{ key: 'run' as const, label: `Run ${prefs.run}` }] : []),
     ];
 
     function applySheet(next: Filters) {
-        setPrefs((p) => ({ ...p, source: next.source, run: next.run, sort: next.sort ?? DEFAULT_SORT }));
+        setPrefs((p) => ({ ...p, source: next.source, run: next.run }));
     }
 
     function clearChip(key: keyof Filters) {
-        setPrefs((p) => ({ ...p, [key]: key === 'sort' ? DEFAULT_SORT : undefined }));
+        setPrefs((p) => ({ ...p, [key]: undefined }));
     }
 
     const onlyBucket = prefs.buckets.length === 1 ? BUCKET_BY_ID[prefs.buckets[0]] : null;
-    // "Caught up" only when nothing narrows To review down: a remembered lane, source or run filter can hide
+    // "Caught up" only when nothing narrows To review down: a remembered role type, VC, source or run filter can hide
     // roles that are still waiting, and then the honest message is "nothing matches".
     const reviewCaughtUp =
-        onlyBucket?.id === 'to_review' && !search.trim() && prefs.lanes.length === 0 && !prefs.source && !prefs.run;
+        onlyBucket?.id === 'to_review' && !search.trim() && prefs.kinds.length === 0 && !prefs.vcOnly && !prefs.source && !prefs.run;
 
     const roleRefs = useMemo(() => all.map((a) => ({ id: a.id, label: `${a.company}: ${a.title}` })), [all]);
     const outletContext: QueueOutletContext = useMemo(
@@ -208,6 +194,8 @@ export function Queue({ refreshToken }: QueueProps) {
         [replace, add, remove, roleRefs],
     );
     const isTable = prefs.layout === 'table';
+    const isQuickView = QUICK_VIEWS.some((v) => sameBuckets(prefs.buckets, v.buckets));
+    const stageMenuLabel = isQuickView ? 'More stages' : onlyBucket ? onlyBucket.label : `${prefs.buckets.length} stages`;
 
     return (
         <div className={isTable ? 'lg:h-full' : 'lg:flex lg:h-full'}>
@@ -228,62 +216,37 @@ export function Queue({ refreshToken }: QueueProps) {
                     />
                 )}
 
-                <div className="flex flex-col gap-2 px-4 py-3" style={{ borderBottom: '1px solid var(--db-border)' }}>
-                    <div className="flex gap-1.5 flex-wrap items-center" role="group" aria-label="Layout">
-                        {(['table', 'list'] as const).map((l) => (
-                            <button
-                                key={l}
-                                onClick={() => setPrefs((p) => ({ ...p, layout: l }))}
-                                aria-pressed={prefs.layout === l}
-                                className="px-2.5 py-1 rounded-lg text-xs font-semibold"
-                                style={chipStyle(prefs.layout === l)}
-                            >
-                                {l === 'table' ? 'Table' : 'List'}
-                            </button>
-                        ))}
-                    </div>
-                    <div className="flex gap-1.5 flex-wrap" role="group" aria-label="Quick views">
-                        {QUICK_VIEWS.map((v) => {
-                            const on = sameBuckets(prefs.buckets, v.buckets);
-                            const n = v.buckets.length ? v.buckets.reduce((s, b) => s + counts[b], 0) : null;
-                            return (
-                                <button
-                                    key={v.label}
-                                    onClick={() => setPrefs((p) => ({ ...p, buckets: [...v.buckets] }))}
-                                    aria-pressed={on}
-                                    className="px-2.5 py-1 rounded-full text-xs font-semibold"
-                                    style={chipStyle(on)}
-                                >
-                                    {v.label}
-                                    {n !== null && applications && <span className="ml-1 opacity-70 tabular-nums">{n}</span>}
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    <FilterMenu
-                        ariaLabel="Stage filter"
-                        emptyLabel="All stages"
-                        groups={bucketGroups}
-                        selected={prefs.buckets}
-                        onToggle={(id) => isBucketId(id) && setPrefs((p) => ({ ...p, buckets: toggle(p.buckets, id) }))}
-                        onClear={() => setPrefs((p) => ({ ...p, buckets: [] }))}
-                        trailing={applications ? `${filtered.length}` : undefined}
-                    />
-
-                    {lanes.length > 0 && (
-                        <FilterMenu
-                            ariaLabel="Lane filter"
-                            emptyLabel="All lanes"
-                            groups={laneGroups}
-                            selected={prefs.lanes}
-                            onToggle={(id) => setPrefs((p) => ({ ...p, lanes: toggle(p.lanes, id) }))}
-                            onClear={() => setPrefs((p) => ({ ...p, lanes: [] }))}
-                        />
-                    )}
-
-                    <div className="flex items-center gap-2">
-                        <div className="relative flex-1">
+                {/* Two rows on a wide screen: what to look at (stage, search), then how to narrow and order it. */}
+                <div className="flex flex-col gap-2 px-4 py-2.5" style={{ borderBottom: '1px solid var(--db-border)' }}>
+                    <div className="flex gap-x-3 gap-y-2 flex-wrap items-center">
+                        <div className="relative flex gap-1.5 flex-wrap" role="group" aria-label="Stage">
+                            {QUICK_VIEWS.map((v) => {
+                                const on = sameBuckets(prefs.buckets, v.buckets);
+                                const n = v.buckets.length ? v.buckets.reduce((s, b) => s + counts[b], 0) : null;
+                                return (
+                                    <button
+                                        key={v.label}
+                                        onClick={() => setPrefs((p) => ({ ...p, buckets: [...v.buckets] }))}
+                                        aria-pressed={on}
+                                        className="px-2.5 py-1 rounded-full text-xs font-semibold"
+                                        style={chipStyle(on)}
+                                    >
+                                        {v.label}
+                                        {n !== null && applications && <span className="ml-1 opacity-70 tabular-nums">{n}</span>}
+                                    </button>
+                                );
+                            })}
+                            <FilterMenu
+                                ariaLabel="Stage filter"
+                                label={stageMenuLabel}
+                                active={!isQuickView}
+                                groups={bucketGroups}
+                                selected={prefs.buckets}
+                                onToggle={(id) => isBucketId(id) && setPrefs((p) => ({ ...p, buckets: toggle(p.buckets, id) }))}
+                                onClear={() => setPrefs((p) => ({ ...p, buckets: [] }))}
+                            />
+                        </div>
+                        <div className="relative" style={{ flex: '1 1 240px' }}>
                             <Search
                                 size={16}
                                 className="absolute left-3 top-1/2 -translate-y-1/2"
@@ -294,90 +257,102 @@ export function Queue({ refreshToken }: QueueProps) {
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search role, company, contact, or paste a link"
                                 aria-label="Search role, company, contact or link"
-                                className="w-full pl-9 pr-3 py-2 rounded-xl text-sm"
+                                className="w-full pl-9 pr-3 py-1.5 rounded-xl text-sm"
                             />
                         </div>
-                        <button
-                            onClick={() => setFilterSheetOpen(true)}
-                            className="relative shrink-0 p-2.5 rounded-xl"
-                            style={{ background: 'var(--db-surface-2)' }}
-                            aria-label="Filters"
-                        >
-                            <SlidersHorizontal size={16} />
-                            {activeChips.length > 0 && (
-                                <span
-                                    className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[10px] flex items-center justify-center"
-                                    style={{ background: 'var(--db-accent)', color: '#0b0e14' }}
-                                >
-                                    {activeChips.length}
-                                </span>
-                            )}
-                        </button>
-                    </div>
-
-                    <div className="flex gap-1.5 flex-wrap items-center" role="group" aria-label="Sort">
-                        <span className="text-xs mr-1" style={{ color: 'var(--db-muted)' }}>
-                            Sort
-                        </span>
-                        {SORT_OPTIONS.map((o) => (
-                            <button
-                                key={o.value}
-                                onClick={() => setPrefs((p) => ({ ...p, sort: o.value }))}
-                                aria-pressed={prefs.sort === o.value}
-                                className="px-2.5 py-1 rounded-lg text-xs font-medium"
-                                style={chipStyle(prefs.sort === o.value)}
-                            >
-                                {o.label}
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className="flex gap-1.5 flex-wrap items-center" role="group" aria-label="Role type">
-                        <button
-                            onClick={() => setPrefs((p) => ({ ...p, vcOnly: !p.vcOnly }))}
-                            aria-pressed={prefs.vcOnly}
-                            className="px-2.5 py-1 rounded-lg text-xs font-bold"
-                            style={
-                                prefs.vcOnly
-                                    ? { minHeight: 32, background: 'var(--db-vc)', color: '#1a1206', border: '1px solid var(--db-vc)' }
-                                    : { minHeight: 32, color: 'var(--db-vc)', border: '1px solid color-mix(in srgb, var(--db-vc) 55%, transparent)' }
-                            }
-                        >
-                            ★ VC-backed {applications && <span className="opacity-70 tabular-nums">{vcCount}</span>}
-                        </button>
-                        {ROLE_KINDS.map((k) => {
-                            const on = prefs.kinds.includes(k.id);
-                            return (
+                        <div className="flex gap-1" role="group" aria-label="Layout">
+                            {(['table', 'list'] as const).map((l) => (
                                 <button
-                                    key={k.id}
-                                    onClick={() => setPrefs((p) => ({ ...p, kinds: toggle(p.kinds, k.id) }))}
-                                    aria-pressed={on}
-                                    className="px-2.5 py-1 rounded-lg text-xs font-medium"
-                                    style={chipStyle(on)}
+                                    key={l}
+                                    onClick={() => setPrefs((p) => ({ ...p, layout: l }))}
+                                    aria-pressed={prefs.layout === l}
+                                    aria-label={l === 'table' ? 'Table layout' : 'List layout'}
+                                    title={l === 'table' ? 'Table' : 'List'}
+                                    className="px-2 rounded-lg flex items-center"
+                                    style={chipStyle(prefs.layout === l)}
                                 >
-                                    {k.label}
-                                    {applications && <span className="ml-1 opacity-70 tabular-nums">{kindCounts[k.id]}</span>}
+                                    {l === 'table' ? <Table2 size={16} /> : <List size={16} />}
                                 </button>
-                            );
-                        })}
-                    </div>
-
-                    {activeChips.length > 0 && (
-                        <div className="flex gap-2 flex-wrap">
-                            {activeChips.map(({ key, label }) => (
-                                <span
-                                    key={key}
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs"
-                                    style={{ background: 'var(--db-surface-2)' }}
-                                >
-                                    {label}
-                                    <button onClick={() => clearChip(key)} aria-label={`Remove ${label}`} style={{ minHeight: 0 }}>
-                                        <X size={12} />
-                                    </button>
-                                </span>
                             ))}
                         </div>
-                    )}
+                    </div>
+
+                    <div className="flex gap-x-3 gap-y-2 flex-wrap items-center">
+                        <div className="flex gap-1.5 flex-wrap items-center" role="group" aria-label="Role type">
+                            <button
+                                onClick={() => setPrefs((p) => ({ ...p, vcOnly: !p.vcOnly }))}
+                                aria-pressed={prefs.vcOnly}
+                                className="px-2.5 py-1 rounded-lg text-xs font-bold"
+                                style={
+                                    prefs.vcOnly
+                                        ? { minHeight: 32, background: 'var(--db-vc)', color: '#1a1206', border: '1px solid var(--db-vc)' }
+                                        : { minHeight: 32, color: 'var(--db-vc)', border: '1px solid color-mix(in srgb, var(--db-vc) 55%, transparent)' }
+                                }
+                            >
+                                ★ VC-backed {applications && <span className="opacity-70 tabular-nums">{vcCount}</span>}
+                            </button>
+                            {ROLE_KINDS.map((k) => {
+                                const on = prefs.kinds.includes(k.id);
+                                return (
+                                    <button
+                                        key={k.id}
+                                        onClick={() => setPrefs((p) => ({ ...p, kinds: toggle(p.kinds, k.id) }))}
+                                        aria-pressed={on}
+                                        className="px-2.5 py-1 rounded-lg text-xs font-medium"
+                                        style={chipStyle(on)}
+                                    >
+                                        {k.label}
+                                        {applications && <span className="ml-1 opacity-70 tabular-nums">{kindCounts[k.id]}</span>}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        {activeChips.map(({ key, label }) => (
+                            <span
+                                key={key}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs"
+                                style={{ background: 'var(--db-surface-2)' }}
+                            >
+                                {label}
+                                <button onClick={() => clearChip(key)} aria-label={`Remove ${label}`} style={{ minHeight: 0 }}>
+                                    <X size={12} />
+                                </button>
+                            </span>
+                        ))}
+                        <div className={`flex gap-1.5 flex-wrap items-center ${isTable ? 'lg:ml-auto' : ''}`} role="group" aria-label="Sort">
+                            <span className="text-xs mr-1" style={{ color: 'var(--db-muted)' }}>
+                                Sort
+                            </span>
+                            {SORT_OPTIONS.map((o) => (
+                                <button
+                                    key={o.value}
+                                    onClick={() => setPrefs((p) => ({ ...p, sort: o.value }))}
+                                    aria-pressed={prefs.sort === o.value}
+                                    className="px-2.5 py-1 rounded-lg text-xs font-medium"
+                                    style={chipStyle(prefs.sort === o.value)}
+                                >
+                                    {o.label}
+                                </button>
+                            ))}
+                            <button
+                                onClick={() => setFilterSheetOpen(true)}
+                                className="relative shrink-0 px-2 rounded-lg flex items-center"
+                                style={chipStyle(false)}
+                                aria-label="Source and run filters"
+                                title="Source and run"
+                            >
+                                <SlidersHorizontal size={16} />
+                                {activeChips.length > 0 && (
+                                    <span
+                                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[10px] flex items-center justify-center"
+                                        style={{ background: 'var(--db-accent)', color: '#0b0e14' }}
+                                    >
+                                        {activeChips.length}
+                                    </span>
+                                )}
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <div className="flex-1 overflow-y-auto">

@@ -204,8 +204,6 @@ export function laneShort(lane: string): string {
 export interface QueueFilter {
     /** Empty = no bucket restriction ("All stages"). */
     buckets: ReadonlyArray<BucketId>;
-    /** Empty = every lane. */
-    lanes: ReadonlyArray<string>;
     source?: string;
     run?: string;
     search?: string;
@@ -219,9 +217,8 @@ type Filterable = BucketInput &
     Pick<JobApplication, 'group' | 'source' | 'run_date' | 'title' | 'company'> &
     Partial<Pick<JobApplication, 'jd_url' | 'tags' | 'postings' | 'contacts' | 'notes' | 'secondary_lanes' | 'why_apply' | 'considerations' | 'requirements_excerpt'>>;
 
-function matches(app: Filterable, filter: QueueFilter, ignore?: 'buckets' | 'lanes'): boolean {
+function matches(app: Filterable, filter: QueueFilter, ignore?: 'buckets'): boolean {
     if (ignore !== 'buckets' && filter.buckets.length > 0 && !filter.buckets.includes(bucketOf(app))) return false;
-    if (ignore !== 'lanes' && filter.lanes.length > 0 && !(app.group && filter.lanes.includes(app.group))) return false;
     if (filter.source && app.source !== filter.source) return false;
     if (filter.run && app.run_date !== filter.run) return false;
     if (filter.kinds?.length && !roleKinds(app).some((k) => filter.kinds!.includes(k))) return false;
@@ -239,15 +236,6 @@ export function bucketCounts(apps: ReadonlyArray<Filterable>, filter: QueueFilte
     const counts = Object.fromEntries(BUCKETS.map((b) => [b.id, 0])) as Record<BucketId, number>;
     for (const app of apps) {
         if (matches(app, filter, 'buckets')) counts[bucketOf(app)] += 1;
-    }
-    return counts;
-}
-
-/** Per-lane counts under every OTHER filter (buckets included), for the lane menu. */
-export function laneCounts(apps: ReadonlyArray<Filterable>, filter: QueueFilter): Record<string, number> {
-    const counts: Record<string, number> = {};
-    for (const app of apps) {
-        if (app.group && matches(app, filter, 'lanes')) counts[app.group] = (counts[app.group] ?? 0) + 1;
     }
     return counts;
 }

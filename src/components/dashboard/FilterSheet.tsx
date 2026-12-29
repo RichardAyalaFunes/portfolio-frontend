@@ -1,11 +1,9 @@
 import type { SearchRun } from '../../api/dashboardApi';
-import { SORT_OPTIONS } from './queueBuckets';
 
-/** The filters that live in this sheet (the stage and lane menus are in the queue itself). */
+/** The filters that live in this sheet (stage, role type and sort are in the queue's toolbar). */
 export interface Filters {
     source?: string;
     run?: string;
-    sort?: string;
 }
 
 interface FilterSheetProps {
@@ -48,33 +46,12 @@ export function FilterSheet({ filters, sources, runs, onApply, onClose }: Filter
                     onChange={(v) => update({ run: v })}
                 />
 
-                <div className="flex flex-col gap-2">
-                    <span className="text-xs uppercase tracking-wide" style={{ color: 'var(--db-muted)' }}>
-                        Sort
-                    </span>
-                    <div className="flex flex-col gap-2">
-                        {SORT_OPTIONS.map((opt) => (
-                            <button
-                                key={opt.value}
-                                onClick={() => update({ sort: opt.value })}
-                                className="text-left px-3 py-2.5 rounded-xl"
-                                style={{
-                                    background: filters.sort === opt.value ? 'var(--db-accent)' : 'var(--db-surface-2)',
-                                    color: filters.sort === opt.value ? '#0b0e14' : 'var(--db-text)',
-                                }}
-                            >
-                                {opt.label}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
                 <button
                     onClick={() => onApply({})}
                     className="text-sm text-center py-2"
                     style={{ color: 'var(--db-muted)' }}
                 >
-                    Reset source, run and sort
+                    Reset source and run
                 </button>
             </div>
         </div>
