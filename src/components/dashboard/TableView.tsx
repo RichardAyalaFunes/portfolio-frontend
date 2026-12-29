@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink } from 'lucide-react';
+import { ChevronDown, ExternalLink } from 'lucide-react';
 import type { JobApplication } from '../../api/dashboardApi';
 import { statedSalary } from './cardText';
-import { RowActions, SrcBadge, StageCell, StatusPill, fmtDay } from './RoleBits';
+import { RowActions, ScoreBadge, SrcBadge, StageCell, StatusPill, fmtDay } from './RoleBits';
 import { VcBadge } from './YcBadge';
-import { scoreColorVar } from './dashboardTokens';
 import { vcBacker } from './roleSignals';
 import { SECTIONS, lastActivity, sectionOf, sortSection, type SectionId } from './workspaceModel';
 
@@ -32,21 +31,17 @@ export function TableView({ rows, sort, selectedId, onSaved }: Props) {
             return n;
         });
 
-    const th = 'text-left text-xs font-medium px-3 py-2 whitespace-nowrap';
-    const td = 'px-3 py-2.5 align-top';
-
     return (
-        <div className="overflow-x-auto">
-            <table className="w-full text-sm" style={{ borderCollapse: 'collapse', minWidth: 980 }}>
-                <thead style={{ color: 'var(--db-muted)', position: 'sticky', top: 0, background: 'var(--db-bg)', zIndex: 1 }}>
-                    <tr style={{ borderBottom: '1px solid var(--db-border)' }}>
-                        <th className={th}>Score</th>
-                        <th className={th}>Role</th>
-                        <th className={th}>Status</th>
-                        <th className={th}>Stage reached</th>
-                        <th className={th}>Last activity</th>
-                        <th className={th}>Salary</th>
-                        <th className={th}>Actions</th>
+        <div className="overflow-x-auto pb-8">
+            <table className="db-table">
+                <thead>
+                    <tr>
+                        <th style={{ width: 80 }}>Score</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Last activity</th>
+                        <th>Pay</th>
+                        <th><span className="sr-only">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -55,12 +50,16 @@ export function TableView({ rows, sort, selectedId, onSaved }: Props) {
                         if (!list.length) return null;
                         const isFolded = folded.has(sec.id);
                         return [
-                            <tr key={sec.id} onClick={() => toggle(sec.id)} className="cursor-pointer" style={{ background: 'var(--db-surface)' }}>
-                                <td colSpan={7} className="px-3 py-2 font-semibold">
-                                    {isFolded ? '▸' : '▾'} {sec.label}{' '}
-                                    <span className="font-normal text-xs" style={{ color: 'var(--db-muted)' }}>
-                                        {list.length} · by {sort === 'smart' ? (sec.by === 'score' ? 'score' : 'last activity') : 'your sort'}
-                                    </span>
+                            <tr key={sec.id}>
+                                <td colSpan={6} className="db-group">
+                                    <button onClick={() => toggle(sec.id)} aria-expanded={!isFolded} className="inline-flex items-center gap-2" style={{ minHeight: 32 }}>
+                                        <ChevronDown size={16} style={{ color: 'var(--db-muted)', transform: isFolded ? 'rotate(-90deg)' : undefined }} aria-hidden />
+                                        <span className="db-heading">{sec.label}</span>
+                                        <span className="db-body" style={{ color: 'var(--db-muted)' }}>{list.length}</span>
+                                        <span className="db-meta" style={{ color: 'var(--db-faint)' }}>
+                                            by {sort === 'smart' ? (sec.by === 'score' ? 'score' : 'last activity') : 'your sort'}
+                                        </span>
+                                    </button>
                                 </td>
                             </tr>,
                             ...(isFolded
@@ -69,65 +68,41 @@ export function TableView({ rows, sort, selectedId, onSaved }: Props) {
                                       const backer = vcBacker(app);
                                       const last = lastActivity(app);
                                       const money = app.workspace?.money ?? {};
-                                      const selected = app.id === selectedId;
+                                      const pay = money.offer || statedSalary(app.salary_text);
                                       return (
-                                          <tr
-                                              key={app.id}
-                                              onClick={() => navigate(`/dashboard/${app.id}`)}
-                                              className="cursor-pointer"
-                                              style={{
-                                                  borderBottom: '1px solid var(--db-border)',
-                                                  background: selected ? 'color-mix(in srgb, var(--db-accent) 10%, transparent)' : undefined,
-                                                  boxShadow: backer ? 'inset 4px 0 0 var(--db-vc)' : undefined,
-                                              }}
-                                          >
-                                              <td className={td}>
-                                                  {app.score !== null && (
-                                                      <span
-                                                          className="inline-block px-2 py-0.5 rounded-md text-sm font-bold tabular-nums"
-                                                          style={{
-                                                              color: scoreColorVar(app.score),
-                                                              background: `color-mix(in srgb, ${scoreColorVar(app.score)} 18%, transparent)`,
-                                                          }}
-                                                      >
-                                                          {app.score}
-                                                      </span>
-                                                  )}
-                                              </td>
-                                              <td className={td} style={{ maxWidth: 340 }}>
-                                                  <div className="font-semibold flex items-center gap-1.5 flex-wrap">
-                                                      {app.company}
+                                          <tr key={app.id} onClick={() => navigate(`/dashboard/${app.id}`)} className="db-row" data-selected={app.id === selectedId}>
+                                              <td><ScoreBadge score={app.score} /></td>
+                                              <td style={{ maxWidth: 360 }}>
+                                                  <div className="db-lead font-semibold flex items-center gap-2">
+                                                      <span className="truncate">{app.company}</span>
                                                       {backer && <VcBadge backer={backer} />}
                                                   </div>
-                                                  <div className="text-[13px] truncate" style={{ color: 'var(--db-muted)' }}>
-                                                      {app.title}
+                                                  <div className="truncate" style={{ color: 'var(--db-muted)' }}>{app.title}</div>
+                                              </td>
+                                              <td>
+                                                  <div className="flex flex-col items-start gap-1">
+                                                      <StatusPill app={app} />
+                                                      <StageCell app={app} />
                                                   </div>
                                               </td>
-                                              <td className={td}><StatusPill app={app} /></td>
-                                              <td className={td}><StageCell app={app} /></td>
-                                              <td className={td} style={{ maxWidth: 280, color: 'var(--db-muted)' }}>
-                                                  {last ? (
-                                                      <span className="text-[13px]">
-                                                          <b style={{ color: 'var(--db-text)' }}>{fmtDay(last.date)}</b> <SrcBadge src={last.src} />
-                                                          {last.text}
-                                                      </span>
-                                                  ) : (
-                                                      <span className="text-xs">—</span>
+                                              <td style={{ maxWidth: 280, color: 'var(--db-muted)' }}>
+                                                  {last && (
+                                                      <>
+                                                          <div className="truncate"><SrcBadge src={last.src} />{last.text}</div>
+                                                          <div className="db-meta" style={{ color: 'var(--db-faint)' }}>{fmtDay(last.date)}</div>
+                                                      </>
                                                   )}
                                               </td>
-                                              <td className={`${td} text-xs whitespace-nowrap`}>
-                                                  {money.offer && <div>Offer {money.offer}</div>}
-                                                  {money.want && <div style={{ color: 'var(--db-muted)' }}>Want {money.want}</div>}
-                                                  {!money.offer && !money.want && statedSalary(app.salary_text) && (
-                                                      <div className="truncate" style={{ maxWidth: 140, color: 'var(--db-muted)' }}>{statedSalary(app.salary_text)}</div>
-                                                  )}
+                                              <td style={{ maxWidth: 200 }}>
+                                                  {pay && <div className="truncate" title={pay}>{pay}</div>}
+                                                  {money.want && <div className="db-meta truncate" style={{ color: 'var(--db-faint)' }}>You want {money.want}</div>}
                                               </td>
-                                              <td className={td}>
-                                                  <div className="flex items-center gap-2">
+                                              <td>
+                                                  <div className="flex items-center justify-end gap-2">
                                                       <RowActions app={app} onSaved={onSaved} />
                                                       {app.jd_url && (
-                                                          <a href={app.jd_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label="Open posting" style={{ color: 'var(--db-muted)', minHeight: 0 }}>
-                                                              <ExternalLink size={14} />
+                                                          <a href={app.jd_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label="Open posting" title="Open posting" className="db-btn db-btn--quiet db-btn--icon">
+                                                              <ExternalLink size={16} />
                                                           </a>
                                                       )}
                                                   </div>

@@ -16,10 +16,9 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
                     // Clipboard blocked (insecure context, permissions): nothing useful to show.
                 }
             }}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs shrink-0"
-            style={{ background: 'var(--db-surface)', minHeight: 0 }}
+            className="db-btn db-btn--quiet shrink-0"
         >
-            {copied ? <Check size={12} /> : <Copy size={12} />}
+            {copied ? <Check size={16} /> : <Copy size={16} />}
             {copied ? 'Copied' : label}
         </button>
     );

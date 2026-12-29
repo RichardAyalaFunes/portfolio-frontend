@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { ArrowLeft, MoreVertical, ChevronDown } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ExternalLink } from 'lucide-react';
 import { dashboardApi, type JobApplication, type RoleContact } from '../../api/dashboardApi';
-import { BucketChip } from './BucketChip';
 import { VcBadge } from './YcBadge';
-import { RoleWorkspace } from './RoleWorkspace';
+import { RoleWorkspace, type WorkspaceHandle } from './RoleWorkspace';
+import { ScoreBadge, StageCell, StatusPill } from './RoleBits';
+import { statedSalary } from './cardText';
+import { runAction, sectionOf, undoTracking, type Workspace } from './workspaceModel';
 import { vcBacker } from './roleSignals';
-import { scoreColorVar } from './dashboardTokens';
 import { ContactList } from './ContactList';
 import { ReviewActions } from './ReviewActions';
 import { RoleFormSection } from './RoleFormSection';
@@ -16,7 +17,7 @@ import { RoleHistory } from './RoleHistory';
 import { RoleTags } from './RoleTags';
 import { SkillMatch } from './SkillMatch';
 import type { QueueOutletContext } from './queueContext';
-import { BUCKET_BY_ID, STATUS_HELP, bucketOf, dropReasonLabel, isPostingDead, laneLabel } from './queueBuckets';
+import { BUCKET_BY_ID, STATUS_HELP, bucketOf, dropReasonLabel, isPostingDead } from './queueBuckets';
 import { isDuplicate, savesNote, undoPatch, type ReviewPatch } from './reviewModel';
 import { hasSkillRows } from './skillMatchModel';
 
@@ -26,19 +27,24 @@ const ENRICHMENT_SCORE_THRESHOLD = 80;
 const SAVE_NOTE_MS = 4000;
 const UNDO_NOTE_MS = 8000;
 
-type SaveNote = { kind: 'ok' | 'error'; text: string; undo?: ReviewPatch };
+/** What Undo puts back: the status or stage, and what the action wrote in the role's own tracking. */
+interface Undo {
+    patch: ReviewPatch | null;
+    tracking?: { before: Workspace; after: Workspace };
+}
+type SaveNote = { kind: 'ok' | 'error'; text: string; undo?: Undo };
 
 function CollapsibleSection({ title, text }: { title: string; text: string | null }) {
     const [open, setOpen] = useState(false);
     if (!text) return null;
     return (
-        <div style={{ borderTop: '1px solid var(--db-border)' }} className="py-3">
-            <button onClick={() => setOpen((v) => !v)} className="w-full flex items-center justify-between">
-                <span className="text-sm font-medium">{title}</span>
+        <div style={{ borderBottom: '1px solid var(--db-line)' }}>
+            <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="w-full flex items-center justify-between" style={{ minHeight: 48 }}>
+                <span className="db-body font-medium">{title}</span>
                 <ChevronDown size={16} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.2s' }} />
             </button>
             {open && (
-                <p className="text-sm mt-2 whitespace-pre-wrap" style={{ color: 'var(--db-muted)' }}>
+                <p className="db-body pb-4 whitespace-pre-wrap" style={{ color: 'var(--db-muted)', maxWidth: '72ch' }}>
                     {text}
                 </p>
             )}
@@ -62,9 +68,11 @@ function LoadedApplicationDetail({ applicationId }: { applicationId: string }) {
     const [stage, setStage] = useState('');
     const [saving, setSaving] = useState(false);
     const [saveNote, setSaveNote] = useState<SaveNote | null>(null);
-    const [menuOpen, setMenuOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [error, setError] = useState(false);
+    /** In a process, his log and notes come first; before that, the reasons to decide. Fixed on opening, so nothing jumps while he acts. */
+    const [trackingFirst, setTrackingFirst] = useState(false);
+    const workspace = useRef<WorkspaceHandle>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -76,6 +84,7 @@ function LoadedApplicationDetail({ applicationId }: { applicationId: string }) {
                 setNotes(app.notes);
                 setStatus(app.status);
                 setStage(app.application_stage);
+                setTrackingFirst(sectionOf(app) === 'active');
             })
             .catch(() => {
                 if (!cancelled) setError(true);
@@ -143,7 +152,7 @@ function LoadedApplicationDetail({ applicationId }: { applicationId: string }) {
                 text: undoing
                     ? moved ? `Undone. Back in ${BUCKET_BY_ID[next].label}.` : 'Undone.'
                     : moved ? `Saved. Now in ${BUCKET_BY_ID[next].label}.` : 'Saved.',
-                undo: undo ?? undefined,
+                undo: undo ? { patch: undo } : undefined,
             });
         } catch {
             revert();
@@ -172,6 +181,73 @@ function LoadedApplicationDetail({ applicationId }: { applicationId: string }) {
         );
     }
 
+    /** Status or stage (with any unsaved AI notes), then the role's own tracking. Leaves the screen on what the server kept. */
+    async function saveStep(patch: ReviewPatch & { notes?: string }): Promise<JobApplication> {
+        let updated: JobApplication | null = null;
+        try {
+            if (Object.keys(patch).length) updated = await dashboardApi.updateApplication(applicationId, patch);
+            updated = await dashboardApi.saveWorkspace(applicationId, workspace.current!.latest());
+            return updated;
+        } finally {
+            if (updated) {
+                const saved = updated;
+                setApplication(saved);
+                setStatus(saved.status);
+                setStage(saved.application_stage);
+                if (patch.notes !== undefined) setNotes((typed) => (typed === patch.notes ? saved.notes : typed));
+                queue?.onApplicationChanged(saved);
+            }
+        }
+    }
+
+    /** A step from the action bar: the same one the role's row offers in the table, plus Undo. */
+    async function handleStep(action: string, value?: string) {
+        const handle = workspace.current;
+        if (!handle) return;
+        const beforeState = { status: current.status, stage: current.application_stage, duplicate: isDuplicate(current) };
+        const before = handle.take();
+        const { patch, workspace: after } = runAction({ ...current, workspace: before }, action, value);
+        handle.apply(after);
+        setSaving(true);
+        setSaveNote(null);
+        try {
+            const saved = await saveStep(dirty ? { ...patch, notes } : patch);
+            const now = { status: saved.status, stage: saved.application_stage, duplicate: isDuplicate(saved) };
+            const next = bucketOf(saved);
+            setSaveNote({
+                kind: 'ok',
+                text: next !== bucket ? `Saved. Now in ${BUCKET_BY_ID[next].label}.` : 'Saved.',
+                undo: { patch: undoPatch(beforeState, now), tracking: { before, after } },
+            });
+        } catch {
+            handle.apply(undoTracking(handle.latest(), before, after));
+            setSaveNote({ kind: 'error', text: 'Could not save. Check your connection and try again.' });
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function handleUndo({ patch, tracking }: Undo) {
+        const handle = workspace.current;
+        if (!tracking || !handle) {
+            if (patch) await handleReviewChange(patch, { undoing: true });
+            return;
+        }
+        setSaving(true);
+        setSaveNote(null);
+        const undone = handle.take();
+        handle.apply(undoTracking(undone, tracking.before, tracking.after));
+        try {
+            const saved = await saveStep(patch ?? {});
+            setSaveNote({ kind: 'ok', text: `Undone. Back in ${BUCKET_BY_ID[bucketOf(saved)].label}.` });
+        } catch {
+            handle.apply(undone);
+            setSaveNote({ kind: 'error', text: 'Could not undo. Check your connection and try again.' });
+        } finally {
+            setSaving(false);
+        }
+    }
+
     /** One posting was merged into the wrong role: it becomes a role of its own, in the queue. */
     async function handleSplit(postingId: string) {
         const { original, created } = await dashboardApi.splitPosting(applicationId, postingId);
@@ -196,224 +272,199 @@ function LoadedApplicationDetail({ applicationId }: { applicationId: string }) {
           ? STATUS_HELP[status]
           : BUCKET_BY_ID[bucket].hint;
 
-    return (
-        <div className="flex flex-col min-h-full">
-            <div className="flex items-center justify-between px-4 py-3 lg:hidden" style={{ borderBottom: '1px solid var(--db-border)' }}>
-                <button onClick={() => navigate('/dashboard')} aria-label="Back">
-                    <ArrowLeft size={20} />
-                </button>
-                <div className="relative">
-                    <button onClick={() => setMenuOpen((v) => !v)} aria-label="More options">
-                        <MoreVertical size={20} />
-                    </button>
-                    {menuOpen && (
-                        <div
-                            className="absolute right-0 top-full mt-1 rounded-xl overflow-hidden z-10"
-                            style={{ background: 'var(--db-surface-2)', border: '1px solid var(--db-border)' }}
-                        >
-                            <button
-                                onClick={() => {
-                                    setMenuOpen(false);
-                                    setConfirmDelete(true);
-                                }}
-                                className="px-4 py-2.5 text-sm whitespace-nowrap"
-                                style={{ color: 'var(--db-band-drop)' }}
-                            >
-                                Delete
-                            </button>
+    const inPanel = queue?.inPanel ?? false;
+    const pay = statedSalary(current.salary_text);
+    // The pay line already says it.
+    const tags = (current.tags ?? []).filter((t) => t !== 'salary_unknown');
+    const backer = vcBacker(current);
+
+    const tracking = (
+        <RoleWorkspace
+            key="tracking"
+            ref={workspace}
+            app={current}
+            roles={queue?.roles ?? []}
+            onSaved={(updated) => {
+                setApplication(updated);
+                setStatus(updated.status);
+                setStage(updated.application_stage);
+                queue?.onApplicationChanged(updated);
+            }}
+        />
+    );
+
+    const evidence = (
+        <div key="evidence" className="db-stack">
+            {(current.why_apply || current.why_not) && (
+                <section className="db-fit" aria-label="Fit">
+                    {current.why_apply && (
+                        <div style={{ '--fit': 'var(--db-score-high)' } as CSSProperties}>
+                            <h2 className="db-heading">Why apply</h2>
+                            <p className="db-body mt-1">{current.why_apply}</p>
                         </div>
                     )}
-                </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto px-5 py-4 pb-36 lg:pb-6">
-                <div className="flex items-start justify-between gap-3">
-                    <div>
-                        <h1 className="text-lg font-medium leading-snug">{current.title}</h1>
-                        <p style={{ color: 'var(--db-muted)' }}>{current.company}</p>
-                    </div>
-                    <button
-                        onClick={() => setConfirmDelete(true)}
-                        className="hidden lg:block text-xs shrink-0"
-                        style={{ color: 'var(--db-band-drop)' }}
-                    >
-                        Delete
-                    </button>
-                </div>
-
-                <div className="flex items-center gap-2 mt-3 flex-wrap">
-                    <BucketChip bucket={bucket} />
-                    {duplicate && <DuplicateChip />}
-                    <ReturnChip application={current} />
-                    {isPostingDead(current) && bucket !== 'no_longer_open' && (
-                        <span className="text-xs" style={{ color: 'var(--db-muted)' }}>
-                            Posting closed
-                        </span>
+                    {current.why_not && (
+                        <div style={{ '--fit': 'var(--db-band-drop)' } as CSSProperties}>
+                            <h2 className="db-heading">Why not</h2>
+                            <p className="db-body mt-1">{current.why_not}</p>
+                        </div>
                     )}
-                    {vcBacker(current) && <VcBadge backer={vcBacker(current)!} />}
-                    {current.score !== null && (
-                        <span className="text-xs font-semibold" style={{ color: scoreColorVar(current.score) }}>
-                            Score {current.score}
-                        </span>
-                    )}
-                </div>
+                </section>
+            )}
 
-                <RoleWorkspace
-                    app={current}
-                    roles={queue?.roles ?? []}
-                    onSaved={(updated) => {
-                        setApplication(updated);
-                        setStatus(updated.status);
-                        setStage(updated.application_stage);
-                        queue?.onApplicationChanged(updated);
-                    }}
-                />
+            {hasSkillRows(current.skill_match) && <SkillMatch data={current.skill_match} />}
 
-                <RoleHistory application={current} onSplit={handleSplit} />
-
-                {current.tags?.length > 0 && (
-                    <div className="mt-2">
-                        <RoleTags tags={current.tags} />
-                    </div>
-                )}
-
-                {(bucket === 'didnt_pass' || bucket === 'dropped') && (
-                    <div className="mt-4 p-3 rounded-xl text-sm" style={{ background: 'var(--db-surface-2)' }}>
-                        <p className="font-medium mb-1">
-                            {bucket === 'didnt_pass'
-                                ? `Didn't pass: scored ${current.score ?? '?'}, under the pass bar`
-                                : `Cut by a rule${cutReason ? `: ${cutReason}` : ''}`}
-                        </p>
-                        <p style={{ color: 'var(--db-muted)' }}>
-                            {bucket === 'didnt_pass'
-                                ? 'The search agent kept it so you can re-check the score and the reasons below.'
-                                : 'The search agent dropped it after reading the posting. It is kept so you can audit the rules.'}{' '}
-                            <Link to="/dashboard/rules" className="underline" style={{ color: 'var(--db-accent)' }}>
-                                See the bar and the rules
-                            </Link>
-                        </p>
-                    </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-3 mt-5 text-sm">
-                    <Fact label="Location" value={current.location_text} />
-                    <Fact label="Work mode" value={current.work_mode} />
-                    <Fact label="Type" value={current.employment_type} />
-                    <Fact label="Lane" value={current.group ? laneLabel(current.group) : null} />
-                    <Fact label="Also fits" value={current.secondary_lanes?.length ? current.secondary_lanes.map(laneLabel).join(', ') : null} />
-                    <Fact label="Source" value={current.source} />
-                </div>
-
-                {current.why_apply && (
-                    <div
-                        className="mt-5 p-3 rounded-xl text-sm"
-                        style={{ background: 'color-mix(in srgb, var(--db-band-good) 12%, transparent)' }}
-                    >
-                        <p className="font-medium mb-1" style={{ color: 'var(--db-band-good)' }}>
-                            Why apply
-                        </p>
-                        <p style={{ color: 'var(--db-text)' }}>{current.why_apply}</p>
-                    </div>
-                )}
-                {current.why_not && (
-                    <div
-                        className="mt-3 p-3 rounded-xl text-sm"
-                        style={{ background: 'color-mix(in srgb, var(--db-band-drop) 12%, transparent)' }}
-                    >
-                        <p className="font-medium mb-1" style={{ color: 'var(--db-band-drop)' }}>
-                            Why not
-                        </p>
-                        <p style={{ color: 'var(--db-text)' }}>{current.why_not}</p>
-                    </div>
-                )}
-
-                {hasSkillRows(current.skill_match) && <SkillMatch data={current.skill_match} />}
-
-                {current.score !== null && current.score >= ENRICHMENT_SCORE_THRESHOLD && (
-                    <>
-                        <ContactList
-                            applicationId={current.id}
-                            contacts={current.contacts}
-                            onUpdated={(contacts: RoleContact[]) =>
-                                setApplication((prev) => (prev ? { ...prev, contacts } : prev))
-                            }
-                        />
-                        <RoleFormSection form={current.application_form} />
-                    </>
-                )}
-
-                <div className="mt-2">
+            {(current.considerations || current.eligibility_text || current.requirements_excerpt || current.discovery_queries?.length > 0) && (
+                <section>
+                    <h2 className="db-heading">From the posting</h2>
                     <CollapsibleSection title="Considerations" text={current.considerations} />
                     <CollapsibleSection title="Eligibility" text={current.eligibility_text} />
                     <CollapsibleSection title="Requirements" text={current.requirements_excerpt} />
                     <CollapsibleSection title="Found by search lines" text={current.discovery_queries?.join('\n') || null} />
+                </section>
+            )}
+
+            {current.score !== null && current.score >= ENRICHMENT_SCORE_THRESHOLD && (
+                <>
+                    <ContactList
+                        applicationId={current.id}
+                        contacts={current.contacts}
+                        onUpdated={(contacts: RoleContact[]) => setApplication((prev) => (prev ? { ...prev, contacts } : prev))}
+                    />
+                    <RoleFormSection form={current.application_form} />
+                </>
+            )}
+        </div>
+    );
+
+    return (
+        <div className="flex flex-col min-h-full w-full">
+            {!inPanel && (
+                <div className="px-4 pt-4 lg:hidden">
+                    <button onClick={() => navigate('/dashboard')} className="db-btn db-btn--quiet" style={{ marginLeft: -12 }}>
+                        <ArrowLeft size={16} /> Queue
+                    </button>
+                </div>
+            )}
+
+            <div className={`flex-1 px-4 sm:px-6 pt-4 sm:pt-6 ${inPanel ? 'pb-8' : 'pb-48 lg:pb-8'}`}>
+                <header className="flex items-start gap-4">
+                    <ScoreBadge score={current.score} large />
+                    <div className={`flex-1 min-w-0 ${inPanel ? 'pr-12' : ''}`}>
+                        <h1 className="db-page-title">{current.company}</h1>
+                        <p className="db-lead" style={{ color: 'var(--db-muted)' }}>{current.title}</p>
+                    </div>
+                </header>
+
+                <div className="mt-4 flex items-center gap-x-4 gap-y-2 flex-wrap db-body">
+                    <StatusPill app={current} />
+                    <StageCell app={current} />
+                    {duplicate && <DuplicateChip />}
+                    {isPostingDead(current) && bucket !== 'no_longer_open' && <span className="db-tag">Posting closed</span>}
+                    {backer && <VcBadge backer={backer} />}
+                    <ReturnChip application={current} />
+                    <RoleTags tags={tags} inline />
                 </div>
 
-                <div className="mt-5">
-                    <label htmlFor="role-notes" className="font-medium">
-                        Notes for the AI
-                    </label>
-                    <p id="role-notes-help" className="text-xs" style={{ color: 'var(--db-muted)' }}>
-                        Why you approved or rejected this role. The search agent reads it before its next search.
+                <div className="mt-4 flex items-center justify-between gap-4 flex-wrap">
+                    <p className="db-body flex flex-wrap gap-x-4 gap-y-1">
+                        {pay ? <span className="font-semibold">{pay}</span> : <span style={{ color: 'var(--db-faint)' }}>Pay not listed</span>}
+                        {[current.location_text, current.work_mode, current.employment_type]
+                            .filter((v, i, all) => v && !(i === 1 && all[0]?.toLowerCase().includes(v.toLowerCase())))
+                            .map((v) => <span key={v} style={{ color: 'var(--db-muted)' }}>{v}</span>)}
                     </p>
-                    <textarea
-                        id="role-notes"
-                        aria-describedby="role-notes-help"
-                        placeholder="e.g. Rejected: needs 5+ years of AWS"
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        onKeyDown={(e) => {
-                            // Enter saves the note; Shift+Enter is a new line.
-                            if (!savesNote({ key: e.key, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing })) return;
-                            e.preventDefault();
-                            if (dirty && !saving) void handleSaveNotes();
-                        }}
-                        rows={4}
-                        className="w-full mt-2 p-3 rounded-xl text-sm resize-none"
-                    />
-                    <div className="flex items-center justify-end gap-3 mt-2">
-                        <span className="text-[11px]" style={{ color: 'var(--db-muted)' }}>
-                            {dirty ? 'Not saved yet. Press Enter to save. Reject, Approve or a stage change also saves it.' : 'Enter saves, Shift+Enter adds a line.'}
-                        </span>
-                        <button
-                            onClick={handleSaveNotes}
-                            disabled={!dirty || saving}
-                            className="shrink-0 px-4 rounded-xl text-sm font-medium disabled:opacity-40"
-                            style={{ background: 'var(--db-accent)', color: '#0b0e14' }}
-                        >
-                            Save notes
-                        </button>
-                    </div>
+                    {current.jd_url && (
+                        <a href={current.jd_url} target="_blank" rel="noreferrer" className="db-btn shrink-0">
+                            Open posting <ExternalLink size={16} />
+                        </a>
+                    )}
+                </div>
+
+                <div className="db-stack mt-8">
+                    {(bucket === 'didnt_pass' || bucket === 'dropped') && (
+                        <section className="p-4 rounded-xl db-body" style={{ background: 'var(--db-surface)' }}>
+                            <h2 className="db-heading">
+                                {bucket === 'didnt_pass'
+                                    ? `Didn't pass: scored ${current.score ?? '?'}, under the pass bar`
+                                    : `Cut by a rule${cutReason ? `: ${cutReason}` : ''}`}
+                            </h2>
+                            <p className="mt-1" style={{ color: 'var(--db-muted)' }}>
+                                {bucket === 'didnt_pass'
+                                    ? 'The search agent kept it so you can re-check the score and the reasons below.'
+                                    : 'The search agent dropped it after reading the posting. It is kept so you can audit the rules.'}{' '}
+                                <Link to="/dashboard/rules" className="underline" style={{ color: 'var(--db-accent)' }}>
+                                    See the bar and the rules
+                                </Link>
+                            </p>
+                        </section>
+                    )}
+
+                    <RoleHistory application={current} onSplit={handleSplit} />
+
+                    {trackingFirst ? [tracking, evidence] : [evidence, tracking]}
+
+                    <section>
+                        <h2 className="db-heading">
+                            <label htmlFor="role-notes">Notes for the AI</label>
+                        </h2>
+                        <p id="role-notes-help" className="db-meta" style={{ color: 'var(--db-muted)' }}>
+                            Why you approved or rejected this role. The search agent reads it before its next search.
+                        </p>
+                        <textarea
+                            id="role-notes"
+                            aria-describedby="role-notes-help"
+                            placeholder="e.g. Rejected: needs 5+ years of AWS"
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            onKeyDown={(e) => {
+                                // Enter saves the note; Shift+Enter is a new line.
+                                if (!savesNote({ key: e.key, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing })) return;
+                                e.preventDefault();
+                                if (dirty && !saving) void handleSaveNotes();
+                            }}
+                            rows={3}
+                            className="w-full mt-2 p-4 rounded-xl db-body resize-none"
+                        />
+                        <div className="flex items-center justify-between gap-4 mt-2">
+                            <span className="db-meta" style={{ color: 'var(--db-faint)' }}>
+                                {dirty ? 'Not saved yet. Enter saves it, and so does any step below.' : 'Enter saves, Shift+Enter adds a line.'}
+                            </span>
+                            <button onClick={handleSaveNotes} disabled={!dirty || saving} className="db-btn shrink-0">
+                                Save note
+                            </button>
+                        </div>
+                    </section>
                 </div>
             </div>
 
             <div
-                className="fixed bottom-20 lg:sticky lg:bottom-0 inset-x-0 lg:inset-x-auto z-10 px-4 py-3 flex flex-col gap-2"
+                className={`${inPanel ? 'sticky bottom-0' : 'fixed bottom-20 inset-x-0 lg:sticky lg:bottom-0 lg:inset-x-auto'} z-10 px-4 sm:px-6 py-4 flex flex-col gap-2`}
                 style={{ background: 'var(--db-surface)', borderTop: '1px solid var(--db-border)' }}
             >
-                <ReviewActions state={{ status, stage, duplicate }} saving={saving} onChange={(patch) => void handleReviewChange(patch)} />
-                <div className="flex items-center gap-3 min-h-[18px]">
+                <ReviewActions
+                    app={current}
+                    state={{ status, stage, duplicate }}
+                    saving={saving}
+                    onRun={handleStep}
+                    onChange={(patch) => void handleReviewChange(patch)}
+                    onDelete={() => setConfirmDelete(true)}
+                />
+                <div className="flex items-center gap-4" style={{ minHeight: 16 }}>
                     <p
                         role="status"
                         aria-live="polite"
-                        className="flex-1 min-w-0 text-[11px] leading-snug"
+                        className="min-w-0 db-meta"
                         style={{
-                            color: saving
-                                ? 'var(--db-muted)'
-                                : saveNote
-                                  ? saveNote.kind === 'error'
-                                      ? 'var(--db-band-drop)'
-                                      : 'var(--db-band-good)'
-                                  : 'var(--db-muted)',
+                            color: saving || !saveNote ? 'var(--db-muted)' : saveNote.kind === 'error' ? 'var(--db-band-drop)' : 'var(--db-band-good)',
                         }}
                     >
                         {saving ? 'Saving…' : (saveNote?.text ?? idleHelp)}
                     </p>
                     {!saving && saveNote?.undo && (
                         <button
-                            onClick={() => saveNote.undo && void handleReviewChange(saveNote.undo, { undoing: true })}
+                            onClick={() => saveNote.undo && void handleUndo(saveNote.undo)}
                             // Padding cancelled by negative margins: a finger-sized target that does not grow the bar when it appears.
-                            className="shrink-0 px-2 py-2 -my-2 -mr-2 text-xs font-medium underline"
+                            className="shrink-0 px-2 py-2 -my-2 db-meta font-medium underline"
                             style={{ color: 'var(--db-accent)', minHeight: 0 }}
                         >
                             Undo
@@ -431,12 +482,12 @@ function LoadedApplicationDetail({ applicationId }: { applicationId: string }) {
                     >
                         <p>Delete this application? It's kept for history but removed from the queue.</p>
                         <div className="flex gap-2">
-                            <button onClick={() => setConfirmDelete(false)} className="flex-1 py-2 rounded-xl" style={{ background: 'var(--db-surface-2)' }}>
+                            <button onClick={() => setConfirmDelete(false)} className="db-btn db-btn--lg flex-1">
                                 Cancel
                             </button>
                             <button
                                 onClick={handleDelete}
-                                className="flex-1 py-2 rounded-xl font-medium"
+                                className="db-btn db-btn--lg flex-1"
                                 style={{ background: 'var(--db-band-drop)', color: '#0b0e14' }}
                             >
                                 Delete
@@ -445,18 +496,6 @@ function LoadedApplicationDetail({ applicationId }: { applicationId: string }) {
                     </div>
                 </div>
             )}
-        </div>
-    );
-}
-
-function Fact({ label, value }: { label: string; value: string | null }) {
-    if (!value) return null;
-    return (
-        <div className="min-w-0">
-            <p className="text-xs" style={{ color: 'var(--db-muted)' }}>
-                {label}
-            </p>
-            <p className="break-words">{value}</p>
         </div>
     );
 }
