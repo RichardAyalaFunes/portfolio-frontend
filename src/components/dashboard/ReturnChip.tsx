@@ -11,11 +11,10 @@ export function ReturnChip({ application }: { application: Pick<JobApplication, 
     const color = toneColor(badge.tone);
     return (
         <span
-            className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap"
+            className="db-tag"
             style={{
                 color,
                 background: `color-mix(in srgb, ${color} 16%, transparent)`,
-                border: `1px solid color-mix(in srgb, ${color} 45%, transparent)`,
             }}
             title={badge.title}
         >

@@ -138,21 +138,21 @@ export function sectionOf(role: Role): SectionId {
     return SECTION_OF[bucketOf(role)];
 }
 
-export type StatusTone = 'review' | 'apply' | 'active' | 'hold' | 'closed';
+export type StatusTone = 'review' | 'flag' | 'apply' | 'active' | 'hold' | 'closed';
 
 export function statusOf(role: Role): { label: string; tone: StatusTone } {
     const b = bucketOf(role);
     const ws = role.workspace ?? {};
     switch (b) {
         case 'to_review': return { label: 'To review', tone: 'review' };
-        case 'flagged': return { label: 'Flagged', tone: 'review' };
+        case 'flagged': return { label: 'Flagged', tone: 'flag' };
         case 'to_apply': return { label: 'To apply', tone: 'apply' };
         case 'applied':
         case 'interviewing':
         case 'offer':
             return ws.standby ? { label: 'Stand-by', tone: 'hold' } : { label: 'Active', tone: 'active' };
         case 'closed': return { label: ws.outcome ?? 'Closed', tone: 'closed' };
-        case 'rejected': return { label: 'Skipped', tone: 'closed' };
+        case 'rejected': return { label: 'Rejected', tone: 'closed' };
         case 'cold': return { label: 'Cold', tone: 'closed' };
         case 'dropped': return { label: 'Dropped', tone: 'closed' };
         case 'didnt_pass': return { label: "Didn't pass", tone: 'closed' };
@@ -209,8 +209,8 @@ export interface RowAction {
 export function actionsFor(role: Role): RowAction[] {
     const section = sectionOf(role);
     const ws = role.workspace ?? {};
-    if (section === 'review') return [{ id: 'approve', label: 'To apply', primary: true }, { id: 'skip', label: 'Skip…', menu: 'skip' }];
-    if (section === 'apply') return [{ id: 'applied', label: 'Applied…', menu: 'cv', primary: true }, { id: 'skip', label: 'Skip…', menu: 'skip' }];
+    if (section === 'review') return [{ id: 'approve', label: 'Approve', primary: true }, { id: 'skip', label: 'Reject…', menu: 'skip' }];
+    if (section === 'apply') return [{ id: 'applied', label: 'Mark applied…', menu: 'cv', primary: true }, { id: 'skip', label: 'Reject…', menu: 'skip' }];
     if (section === 'active') {
         const next = nextWsStage(role);
         return [
@@ -226,7 +226,7 @@ export function runAction(role: Role, action: string, value?: string): ActionRes
     let ws: Workspace = { ...(role.workspace ?? {}) };
     const reached = stageReached(role);
     if (action === 'approve') return { patch: { status: 'Approved' }, workspace: withActivity(ws, 'Approved to apply', 'status') };
-    if (action === 'skip') return { patch: { status: 'Rejected' }, workspace: withActivity(ws, `Skipped: ${value ?? 'Other'}`, 'status') };
+    if (action === 'skip') return { patch: { status: 'Rejected' }, workspace: withActivity(ws, `Rejected: ${value ?? 'Other'}`, 'status') };
     if (action === 'applied') {
         ws = withStage(ws, 'Applied');
         const cv = value ?? 'AI Engineer';
@@ -258,6 +258,26 @@ export function runAction(role: Role, action: string, value?: string): ActionRes
         return { patch: { status: 'To validate' }, workspace: next };
     }
     return { patch: {}, workspace: ws };
+}
+
+/**
+ * Take back what one action did to the workspace, keeping anything else he changed since:
+ * the entries it added go, and the stage dates, outcome and stand-by return to what they were.
+ */
+export function undoTracking(latest: Workspace, before: Workspace, after: Workspace): Workspace {
+    const had = new Set([...(before.activity ?? []), ...(before.artifacts ?? [])].map((e) => e.id));
+    const added = new Set([...(after.activity ?? []), ...(after.artifacts ?? [])].map((e) => e.id).filter((id) => !had.has(id)));
+    const rest = { ...latest };
+    delete rest.outcome;
+    delete rest.standby;
+    return {
+        ...rest,
+        ...(latest.activity ? { activity: latest.activity.filter((e) => !added.has(e.id)) } : {}),
+        ...(latest.artifacts ? { artifacts: latest.artifacts.filter((a) => !added.has(a.id)) } : {}),
+        stage_dates: before.stage_dates ?? {},
+        ...(before.outcome ? { outcome: before.outcome } : {}),
+        ...(before.standby ? { standby: true } : {}),
+    };
 }
 
 // ── Sorting inside a section ───────────────────────────────────────────────

@@ -11,11 +11,11 @@ interface TagMeta {
 }
 
 const KNOWN_TAGS: Record<string, TagMeta> = {
-    location_unsure: { label: '📍 Location unsure', warning: true },
+    location_unsure: { label: 'Location unsure', warning: true },
     company_type_unclear: { label: 'Company type unclear', warning: true },
     language_mixed: { label: 'Language mixed', warning: true },
     salary_unknown: { label: 'Salary unknown', warning: false },
-    big_corporate: { label: '🏢 Big corporate', warning: false },
+    big_corporate: { label: 'Big corporate', warning: false },
 };
 
 function metaFor(tag: string): TagMeta {
@@ -32,16 +32,12 @@ export function RoleTags({ tags, inline = false }: { tags: string[] | null | und
 
     const pills = sorted.map((tag) => {
         const { label, warning } = metaFor(tag);
-        const color = warning ? 'var(--db-band-flag)' : 'var(--db-muted)';
+        const color = 'var(--db-band-flag)';
         return (
             <span
                 key={tag}
-                className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap"
-                style={{
-                    color,
-                    background: `color-mix(in srgb, ${color} 16%, transparent)`,
-                    border: warning ? `1px solid color-mix(in srgb, ${color} 45%, transparent)` : undefined,
-                }}
+                className="db-tag"
+                style={warning ? { color, background: `color-mix(in srgb, ${color} 16%, transparent)` } : undefined}
             >
                 {label}
             </span>
@@ -49,5 +45,5 @@ export function RoleTags({ tags, inline = false }: { tags: string[] | null | und
     });
 
     if (inline) return <>{pills}</>;
-    return <div className="flex items-center gap-1.5 flex-wrap">{pills}</div>;
+    return <div className="flex items-center gap-2 flex-wrap">{pills}</div>;
 }

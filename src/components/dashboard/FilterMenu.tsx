@@ -61,13 +61,8 @@ export function FilterMenu({ ariaLabel, label, active, groups, selected, onToggl
                 // The name starts with the visible text, so voice control ("click All stages") and screen readers get the selection too.
                 aria-label={`${label}, ${ariaLabel}`}
                 aria-expanded={open}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap"
-                style={{
-                    minHeight: 32,
-                    background: active ? 'var(--db-text)' : 'var(--db-surface-2)',
-                    color: active ? 'var(--db-bg)' : 'var(--db-text)',
-                    border: `1px solid ${active ? 'var(--db-text)' : 'var(--db-border)'}`,
-                }}
+                className="db-tab"
+                data-active={active}
             >
                 {label}
                 <ChevronDown size={14} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.2s' }} />
@@ -84,7 +79,7 @@ export function FilterMenu({ ariaLabel, label, active, groups, selected, onToggl
                         <button
                             type="button"
                             onClick={onClear}
-                            className="shrink-0 text-left px-3 py-2 text-xs"
+                            className="shrink-0 text-left px-4 py-2 db-meta"
                             style={{ color: 'var(--db-accent)', borderBottom: '1px solid var(--db-border)', minHeight: 0 }}
                         >
                             Clear selection (show all)
@@ -94,14 +89,14 @@ export function FilterMenu({ ariaLabel, label, active, groups, selected, onToggl
                         <div key={group.id}>
                             {group.heading && (
                                 <p
-                                    className="px-3 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wide"
-                                    style={{ color: 'var(--db-muted)' }}
+                                    className="px-4 pt-4 pb-1 db-meta"
+                                    style={{ color: 'var(--db-faint)' }}
                                 >
                                     {group.heading}
                                 </p>
                             )}
                             {group.options.map((option) => (
-                                <label key={option.id} className="flex items-start gap-2.5 px-3 py-2 text-sm cursor-pointer">
+                                <label key={option.id} className="flex items-start gap-2 px-4 py-2 db-body cursor-pointer">
                                     <input
                                         type="checkbox"
                                         className="mt-1"
@@ -120,7 +115,7 @@ export function FilterMenu({ ariaLabel, label, active, groups, selected, onToggl
                                             <span>{option.label}</span>
                                         </span>
                                         {option.hint && (
-                                            <span className="block text-[11px] leading-snug" style={{ color: 'var(--db-muted)' }}>
+                                            <span className="block db-meta" style={{ color: 'var(--db-muted)' }}>
                                                 {option.hint}
                                             </span>
                                         )}

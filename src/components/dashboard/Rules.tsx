@@ -78,7 +78,7 @@ function ClampedText({ text }: { text: string }) {
 function Thresholds({ doc }: { doc: RulesDocument }) {
     const t = doc.thresholds;
     const rows = [
-        { range: `${t.excellent_bar}+`, label: 'Excellent', note: 'Passes. Shown first.', color: 'var(--db-band-excellent)' },
+        { range: `${t.excellent_bar}+`, label: 'Excellent', note: 'Passes. Shown first.', color: 'var(--db-score-top)' },
         { range: `${t.pass_bar}-${t.excellent_bar - 1}`, label: 'Good', note: 'Passes. Lands in To review (or Flagged when the agent has a doubt).', color: 'var(--db-band-good)' },
         {
             range: `${t.didnt_pass_floor}-${t.pass_bar - 1}`,

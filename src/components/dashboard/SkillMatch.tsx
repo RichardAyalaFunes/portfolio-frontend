@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { SkillMatchData, SkillMatchRow } from '../../api/dashboardApi';
 import { CopyButton } from './CopyButton';
 import {
@@ -14,8 +15,8 @@ import {
 function Pill({ label, color }: { label: string; color: string }) {
     return (
         <span
-            className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0"
-            style={{ color, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
+            className="db-tag shrink-0 self-start font-medium"
+            style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)` }}
         >
             {label}
         </span>
@@ -27,7 +28,7 @@ function MatchCell({ row }: { row: SkillMatchRow }) {
         <div className="flex flex-col gap-1">
             <Pill label={MATCH_LEVEL_LABEL[row.match.level]} color={MATCH_LEVEL_COLOR[row.match.level]} />
             {row.match.evidence && (
-                <p className="text-[13px] leading-snug" style={{ color: 'var(--db-text)' }}>
+                <p className="db-body" style={{ color: 'var(--db-text)' }}>
                     {row.match.evidence}
                 </p>
             )}
@@ -39,19 +40,19 @@ function DocBlock({ name, doc }: { name: string; doc: SkillMatchRow['cv'] }) {
     return (
         <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--db-muted)' }}>
+                <span className="db-meta font-medium" style={{ color: 'var(--db-muted)' }}>
                     {name}
                 </span>
                 <Pill label={DOC_LEVEL_LABEL[doc.level]} color={DOC_LEVEL_COLOR[doc.level]} />
             </div>
             {doc.evidence && (
-                <p className="text-[13px] leading-snug" style={{ color: 'var(--db-muted)' }}>
+                <p className="db-body" style={{ color: 'var(--db-muted)' }}>
                     {doc.evidence}
                 </p>
             )}
             {doc.fix && (
                 <div className="flex items-start justify-between gap-2 p-2 rounded-lg" style={{ background: 'var(--db-surface)' }}>
-                    <p className="text-[13px] leading-snug">
+                    <p className="db-body">
                         <span className="font-semibold" style={{ color: 'var(--db-accent)' }}>
                             Add:{' '}
                         </span>
@@ -67,27 +68,13 @@ function DocBlock({ name, doc }: { name: string; doc: SkillMatchRow['cv'] }) {
 function Requirement({ row }: { row: SkillMatchRow }) {
     return (
         <div className="flex flex-col gap-1">
-            <p className="text-sm font-medium leading-snug">{row.requirement}</p>
+            <p className="db-body font-medium">{row.requirement}</p>
             {row.kind === 'nice' && (
-                <span className="text-[11px]" style={{ color: 'var(--db-muted)' }}>
+                <span className="db-meta" style={{ color: 'var(--db-muted)' }}>
                     Nice to have
                 </span>
             )}
         </div>
-    );
-}
-
-function SummaryChip({ children, color }: { children: string; color?: string }) {
-    return (
-        <span
-            className="inline-flex items-center px-2.5 py-1 rounded-full text-xs whitespace-nowrap"
-            style={{
-                color: color ?? 'var(--db-text)',
-                background: color ? `color-mix(in srgb, ${color} 14%, transparent)` : 'var(--db-surface-2)',
-            }}
-        >
-            {children}
-        </span>
     );
 }
 
@@ -101,6 +88,7 @@ function SummaryChip({ children, color }: { children: string; color?: string }) 
  * query answers before the first paint, with no measuring in JavaScript.
  */
 export function SkillMatch({ data }: { data: SkillMatchData & { rows: SkillMatchRow[] } }) {
+    const [open, setOpen] = useState(false);
     const [onlyFixes, setOnlyFixes] = useState(false);
     const { summary } = data;
     const rows = onlyFixes ? data.rows.filter(needsSurfacing) : data.rows;
@@ -108,33 +96,34 @@ export function SkillMatch({ data }: { data: SkillMatchData & { rows: SkillMatch
     const linkedin = documentCoverage(summary, 'linkedin');
 
     return (
-        <section className="dashboard-skill-match mt-5" aria-label="Requirements versus my profile">
-            <div className="flex items-baseline justify-between gap-3">
-                <p className="text-xs uppercase tracking-wide" style={{ color: 'var(--db-muted)' }}>
-                    Requirements vs my profile
-                </p>
-                <span className="text-[11px]" style={{ color: 'var(--db-muted)' }}>
+        <section className="dashboard-skill-match" aria-label="Requirements versus my profile">
+            <div className="flex items-baseline justify-between gap-4">
+                <h2 className="db-heading">Requirements vs my profile</h2>
+                <span className="db-meta" style={{ color: 'var(--db-muted)' }}>
                     Analyzed {data.analyzed_on}
                 </span>
             </div>
 
             {data.verdict && (
-                <p className="text-sm mt-2" style={{ color: 'var(--db-text)' }}>
+                <p className="db-body mt-2" style={{ color: 'var(--db-text)' }}>
                     {data.verdict}
                 </p>
             )}
 
-            <div className="flex gap-2 flex-wrap mt-3">
-                <SummaryChip>{`Skills: ${matchBreakdown(summary)}`}</SummaryChip>
-                {cv.of > 0 && <SummaryChip>{`CV shows ${cv.shown} of ${cv.of}`}</SummaryChip>}
-                {linkedin.of > 0 && <SummaryChip>{`LinkedIn shows ${linkedin.shown} of ${linkedin.of}`}</SummaryChip>}
-                {summary.to_surface > 0 && (
-                    <SummaryChip color="var(--db-band-excellent)">{`${summary.to_surface} to fix`}</SummaryChip>
-                )}
-            </div>
+            <p className="db-body mt-2 flex flex-wrap gap-x-4 gap-y-1" style={{ color: 'var(--db-muted)' }}>
+                <span>Skills: {matchBreakdown(summary)}</span>
+                {cv.of > 0 && <span>CV shows {cv.shown} of {cv.of}</span>}
+                {linkedin.of > 0 && <span>LinkedIn shows {linkedin.shown} of {linkedin.of}</span>}
+            </p>
 
+            <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="db-btn mt-4">
+                {open ? 'Hide requirements' : `Show ${data.rows.length} requirements${summary.to_surface > 0 ? `, ${summary.to_surface} to fix` : ''}`}
+                <ChevronDown size={16} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.2s' }} />
+            </button>
+
+            {open && <>
             {(data.cv_used || data.linkedin_used) && (
-                <p className="text-[11px] mt-2" style={{ color: 'var(--db-muted)' }}>
+                <p className="db-meta mt-2" style={{ color: 'var(--db-muted)' }}>
                     Compared against {[data.cv_used && `CV: ${data.cv_used}`, data.linkedin_used && `LinkedIn: ${data.linkedin_used}`]
                         .filter(Boolean)
                         .join(' · ')}
@@ -142,31 +131,31 @@ export function SkillMatch({ data }: { data: SkillMatchData & { rows: SkillMatch
             )}
 
             {summary.to_surface > 0 && (
-                <label className="flex items-center gap-2 mt-3 text-sm cursor-pointer">
+                <label className="flex items-center gap-2 mt-4 db-body cursor-pointer">
                     <input type="checkbox" checked={onlyFixes} onChange={(e) => setOnlyFixes(e.target.checked)} />
                     Only what to fix ({summary.to_surface}): skills you have that the CV or LinkedIn do not fully show
                 </label>
             )}
 
-            <table className="dashboard-skill-table w-full table-fixed border-collapse mt-3 text-left">
+            <table className="dashboard-skill-table w-full table-fixed border-collapse mt-4 text-left">
                 <thead>
                     <tr style={{ color: 'var(--db-muted)' }}>
-                        <th className="w-[28%] py-2 pr-3 text-[11px] font-semibold uppercase tracking-wide">Requirement</th>
-                        <th className="w-[32%] py-2 pr-3 text-[11px] font-semibold uppercase tracking-wide">My skills</th>
-                        <th className="py-2 text-[11px] font-semibold uppercase tracking-wide">CV and LinkedIn</th>
+                        <th className="w-[28%] py-2 pr-4 db-meta font-medium">Requirement</th>
+                        <th className="w-[32%] py-2 pr-4 db-meta font-medium">My skills</th>
+                        <th className="py-2 db-meta font-medium">CV and LinkedIn</th>
                     </tr>
                 </thead>
                 <tbody>
                     {rows.map((row, i) => (
                         <tr key={`${row.requirement}-${i}`} className="align-top" style={{ borderTop: '1px solid var(--db-border)' }}>
-                            <td className="py-3 pr-3">
+                            <td className="py-4 pr-4">
                                 <Requirement row={row} />
                             </td>
-                            <td className="py-3 pr-3">
+                            <td className="py-4 pr-4">
                                 <MatchCell row={row} />
                             </td>
-                            <td className="py-3">
-                                <div className="flex flex-col gap-3">
+                            <td className="py-4">
+                                <div className="flex flex-col gap-4">
                                     <DocBlock name="CV" doc={row.cv} />
                                     <DocBlock name="LinkedIn" doc={row.linkedin} />
                                 </div>
@@ -176,11 +165,11 @@ export function SkillMatch({ data }: { data: SkillMatchData & { rows: SkillMatch
                 </tbody>
             </table>
 
-            <div className="dashboard-skill-cards mt-3">
+            <div className="dashboard-skill-cards mt-4">
                 {rows.map((row, i) => (
                     <div
                         key={`${row.requirement}-${i}`}
-                        className="p-3 rounded-xl flex flex-col gap-3"
+                        className="p-4 rounded-xl flex flex-col gap-4"
                         style={{ background: 'var(--db-surface-2)' }}
                     >
                         <Requirement row={row} />
@@ -192,10 +181,11 @@ export function SkillMatch({ data }: { data: SkillMatchData & { rows: SkillMatch
             </div>
 
             {rows.length === 0 && (
-                <p className="text-sm mt-3" style={{ color: 'var(--db-muted)' }}>
+                <p className="db-body mt-4" style={{ color: 'var(--db-muted)' }}>
                     Nothing to fix: everything you match is already visible in your CV and LinkedIn.
                 </p>
             )}
+            </>}
         </section>
     );
 }
