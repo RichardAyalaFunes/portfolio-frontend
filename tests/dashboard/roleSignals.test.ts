@@ -7,6 +7,9 @@ describe('roleKinds', () => {
         assert.deepEqual(roleKinds({ title: 'Senior AI Full-Stack Engineer', group: null }), ['ai', 'fullstack']);
         assert.deepEqual(roleKinds({ title: 'Backend Engineer', group: null }), ['backend']);
         assert.deepEqual(roleKinds({ title: 'Engineer', group: 'forward_deployed_engineer' }), ['fde']);
+        // 'backend' and 'fde' are the lane names the agents really store.
+        assert.deepEqual(roleKinds({ title: 'Software Engineer', group: 'backend' }), ['backend']);
+        assert.deepEqual(roleKinds({ title: 'Engineer', group: 'fde' }), ['fde']);
         assert.deepEqual(roleKinds({ title: 'Founding Engineer', group: null }), ['founding']);
         assert.deepEqual(roleKinds({ title: 'Designer', group: null }), []);
     });

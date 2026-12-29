@@ -12,7 +12,6 @@ import {
     isBelowBar,
     isBucketId,
     isPostingDead,
-    laneCounts,
     laneLabel,
     laneShort,
     sortApplications,
@@ -58,7 +57,7 @@ function app(overrides: Partial<TestApp> = {}): TestApp {
     };
 }
 
-const ALL: QueueFilter = { buckets: [], lanes: [] };
+const ALL: QueueFilter = { buckets: [] };
 
 describe('bucketOf: status and stage', () => {
     it('puts a fresh, undecided role in To review', () => {
@@ -96,7 +95,7 @@ describe('bucketOf: status and stage', () => {
             app({ status: 'Flagged', application_stage: 'Interviewing' }),
         ];
         for (const bucket of ['to_review', 'to_apply', 'flagged'] as BucketId[]) {
-            assert.deepEqual(filterApplications(applied, { buckets: [bucket], lanes: [] }), [], bucket);
+            assert.deepEqual(filterApplications(applied, { buckets: [bucket] }), [], bucket);
         }
     });
 
@@ -281,23 +280,23 @@ describe('filterApplications', () => {
 
     it('restricts to the selected buckets (union)', () => {
         assert.deepEqual(
-            filterApplications(roles, { buckets: ['to_review', 'to_apply'], lanes: [] }).map((a) => a.company),
+            filterApplications(roles, { buckets: ['to_review', 'to_apply'] }).map((a) => a.company),
             ['Acme Robotics', 'Globex', 'Initech'],
         );
     });
 
-    it('combines lanes, source, run and search with the bucket filter', () => {
-        assert.equal(filterApplications(roles, { buckets: [], lanes: ['ai_engineer', 'founding_engineer'] }).length, 2);
+    it('combines role types, source, run and search with the bucket filter', () => {
+        assert.equal(filterApplications(roles, { buckets: [], kinds: ['ai', 'founding'] }).length, 2);
         assert.equal(filterApplications(roles, { ...ALL, source: 'wellfound' }).length, 1);
         assert.equal(filterApplications(roles, { ...ALL, run: '2026-09-30' }).length, 1);
         assert.equal(filterApplications(roles, { ...ALL, search: '  robotics ' }).length, 1);
         assert.equal(filterApplications(roles, { ...ALL, search: 'founding' }).length, 1);
-        assert.equal(filterApplications(roles, { buckets: ['to_review'], lanes: [], search: 'founding' }).length, 0);
+        assert.equal(filterApplications(roles, { buckets: ['to_review'], search: 'founding' }).length, 0);
     });
 
-    it('excludes roles without a lane when a lane filter is active', () => {
+    it('excludes roles of no picked type when a role type filter is active', () => {
         assert.deepEqual(
-            filterApplications(roles, { buckets: [], lanes: ['ai_engineer'] }).map((a) => a.company),
+            filterApplications(roles, { buckets: [], kinds: ['ai'] }).map((a) => a.company),
             ['Acme Robotics'],
         );
     });
@@ -312,23 +311,18 @@ describe('faceted counts', () => {
     ];
 
     it('counts each bucket under the other filters but ignores the bucket selection itself', () => {
-        const counts = bucketCounts(roles, { buckets: ['to_review'], lanes: [] });
+        const counts = bucketCounts(roles, { buckets: ['to_review'] });
         assert.equal(counts.to_review, 2);
         assert.equal(counts.flagged, 1);
         assert.equal(counts.applied, 1);
         assert.equal(counts.rejected, 0);
     });
 
-    it('applies the lane filter to bucket counts', () => {
-        const counts = bucketCounts(roles, { buckets: [], lanes: ['forward_deployed_engineer'] });
+    it('applies the role type filter to bucket counts', () => {
+        const counts = bucketCounts(roles, { buckets: [], kinds: ['fde'] });
         assert.equal(counts.to_review, 1);
         assert.equal(counts.applied, 1);
         assert.equal(counts.flagged, 0);
-    });
-
-    it('counts lanes under the bucket selection but ignores the lane selection itself', () => {
-        const counts = laneCounts(roles, { buckets: ['to_review'], lanes: ['ai_engineer'] });
-        assert.deepEqual(counts, { ai_engineer: 1, forward_deployed_engineer: 1 });
     });
 });
 
@@ -348,14 +342,14 @@ describe('the default queue on production-shaped data', () => {
     ];
 
     it('shows only the roles still waiting for review by default', () => {
-        const visible = filterApplications(tracker, { buckets: [...DEFAULT_BUCKETS], lanes: [] });
+        const visible = filterApplications(tracker, { buckets: [...DEFAULT_BUCKETS] });
         assert.equal(visible.length, 9);
         assert.ok(visible.every((a) => a.status === 'To validate' && a.application_stage === 'Not applied' && !isBelowBar(a)));
     });
 
     it("has a Didn't pass view with exactly the scored-below-bar roles nobody decided on", () => {
-        assert.equal(filterApplications(tracker, { buckets: ['didnt_pass'], lanes: [] }).length, 16);
-        assert.equal(filterApplications(tracker, { buckets: ['dropped'], lanes: [] }).length, 154);
+        assert.equal(filterApplications(tracker, { buckets: ['didnt_pass'] }).length, 16);
+        assert.equal(filterApplications(tracker, { buckets: ['dropped'] }).length, 154);
     });
 
     it('partitions the tracker: every role is in exactly one bucket', () => {
@@ -366,10 +360,10 @@ describe('the default queue on production-shaped data', () => {
 
     it('moves a role out of the default view the moment its status changes', () => {
         const role = app({ status: 'To validate' });
-        assert.equal(filterApplications([role], { buckets: ['to_review'], lanes: [] }).length, 1);
+        assert.equal(filterApplications([role], { buckets: ['to_review'] }).length, 1);
         const approvedAndApplied = { ...role, status: 'Approved', application_stage: 'Applied' };
-        assert.equal(filterApplications([approvedAndApplied], { buckets: ['to_review'], lanes: [] }).length, 0);
-        assert.equal(filterApplications([approvedAndApplied], { buckets: ['applied'], lanes: [] }).length, 1);
+        assert.equal(filterApplications([approvedAndApplied], { buckets: ['to_review'] }).length, 0);
+        assert.equal(filterApplications([approvedAndApplied], { buckets: ['applied'] }).length, 1);
     });
 });
 
