@@ -3,7 +3,13 @@ import { describe, it } from 'node:test';
 import {
     DEFAULT_DRAWER_WIDTH,
     DRAWER_WIDTH_KEY,
+    DEFAULT_ROLE_PANEL_WIDTH,
     LEGACY_DRAWER_WIDTH_KEY,
+    MIN_ROLE_PANEL_WIDTH,
+    ROLE_PANEL_WIDTH_KEY,
+    clampRolePanelWidth,
+    loadRolePanelWidth,
+    saveRolePanelWidth,
     MAX_DRAWER_WIDTH,
     MIN_DRAWER_WIDTH,
     clampDrawerWidth,
@@ -87,5 +93,26 @@ describe('clampDrawerWidth', () => {
         assert.equal(clampDrawerWidth(100), MIN_DRAWER_WIDTH);
         assert.equal(clampDrawerWidth(400), 400);
         assert.equal(clampDrawerWidth(1000), MAX_DRAWER_WIDTH);
+    });
+});
+
+describe('role panel width', () => {
+    it('remembers the width he dragged it to', () => {
+        const storage = memoryStorage();
+        assert.equal(loadRolePanelWidth(storage), DEFAULT_ROLE_PANEL_WIDTH);
+        saveRolePanelWidth(1100, storage);
+        assert.equal(loadRolePanelWidth(storage), 1100);
+    });
+
+    it('falls back to the default on junk or blocked storage', () => {
+        assert.equal(loadRolePanelWidth(memoryStorage({ [ROLE_PANEL_WIDTH_KEY]: 'wide' })), DEFAULT_ROLE_PANEL_WIDTH);
+        assert.equal(loadRolePanelWidth(throwing), DEFAULT_ROLE_PANEL_WIDTH);
+        assert.doesNotThrow(() => saveRolePanelWidth(900, throwing));
+    });
+
+    it('always leaves some of the table visible, and never gets too narrow to read', () => {
+        assert.equal(clampRolePanelWidth(5000, 1440), 1360);
+        assert.equal(clampRolePanelWidth(100, 1440), MIN_ROLE_PANEL_WIDTH);
+        assert.equal(clampRolePanelWidth(900, 1440), 900);
     });
 });
