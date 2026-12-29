@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Search, X } from 'lucide-react';
 import type { KnowledgeSearchResult, KnowledgeSummary } from '../../../api/knowledgeTypes.ts';
 import {
+    LIBRARY_PATH,
     SPACES,
     buildSections,
     filterPages,
@@ -149,12 +150,15 @@ export function KnowledgeHome() {
         <div className="k-shell">
             <header className="k-home-head">
                 <div>
-                    <h1 className="k-home-title">Knowledge</h1>
+                    <h1 className="k-home-title">All notes</h1>
                     <p className="k-muted">
                         {pages
                             ? `${pages.length} pages from your notes: lessons to study, ideas to look up, and interview cases to practise.`
                             : 'Your notes, indexed and linked.'}
                     </p>
+                    <Link to={LIBRARY_PATH} className="k-back">
+                        Back to the visual lessons
+                    </Link>
                 </div>
             </header>
 
