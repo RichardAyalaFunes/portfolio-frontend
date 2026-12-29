@@ -1,9 +1,9 @@
-/** Filled badge for a VC-backed role (YC, Sequoia, a16z...): the highest-priority signal on a card. */
+/** Badge for a VC-backed role (YC, Sequoia, a16z...): the highest-priority signal on a card. */
 export function VcBadge({ backer }: { backer: string }) {
     return (
         <span
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide whitespace-nowrap"
-            style={{ color: '#1a1206', background: 'var(--db-vc)' }}
+            className="db-tag font-semibold"
+            style={{ color: 'var(--db-vc)', background: 'color-mix(in srgb, var(--db-vc) 16%, transparent)' }}
             title={`Venture-backed: ${backer}`}
         >
             ★ {backer === 'VC' ? 'VC-backed' : backer}

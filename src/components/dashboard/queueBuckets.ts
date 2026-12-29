@@ -62,16 +62,16 @@ export const BUCKET_GROUPS: ReadonlyArray<{ id: BucketGroupId; label: string }> 
 export const BUCKETS: ReadonlyArray<BucketDef> = [
     { id: 'to_review', label: 'To review', hint: 'Nothing decided yet. Waiting for you.', group: 'review', color: 'var(--db-accent)' },
     { id: 'flagged', label: 'Flagged', hint: 'The agent has a doubt (location, company type) and needs your call.', group: 'review', color: 'var(--db-band-flag)' },
-    { id: 'didnt_pass', label: "Didn't pass", hint: 'Scored below the bar, open or since closed. Kept so you can re-check the score and the reason.', group: 'review', color: 'var(--db-band-below)' },
-    { id: 'to_apply', label: 'To apply', hint: 'You approved it and have not applied yet.', group: 'apply', color: 'var(--db-band-good)' },
-    { id: 'applied', label: 'Applied', hint: 'Application sent.', group: 'tracking', color: 'var(--db-accent)' },
-    { id: 'interviewing', label: 'Interviewing', hint: 'In the interview process.', group: 'tracking', color: 'var(--db-band-excellent)' },
-    { id: 'offer', label: 'Offer', hint: 'You have an offer.', group: 'tracking', color: 'var(--db-band-good)' },
-    { id: 'closed', label: 'Closed', hint: 'The process is over.', group: 'tracking', color: 'var(--db-fresh-stale)' },
-    { id: 'rejected', label: 'Rejected', hint: 'You decided it is not for you.', group: 'set_aside', color: 'var(--db-band-drop)' },
-    { id: 'cold', label: 'Cold', hint: 'The posting went stale before you decided.', group: 'set_aside', color: 'var(--db-fresh-stale)' },
-    { id: 'dropped', label: 'Dropped', hint: 'Cut by a rule after the agent read the JD.', group: 'set_aside', color: 'var(--db-muted)' },
-    { id: 'no_longer_open', label: 'No longer open', hint: 'Was waiting on you, but the posting closed.', group: 'set_aside', color: 'var(--db-muted)' },
+    { id: 'didnt_pass', label: "Didn't pass", hint: 'Scored below the bar, open or since closed. Kept so you can re-check the score and the reason.', group: 'review', color: 'var(--db-faint)' },
+    { id: 'to_apply', label: 'To apply', hint: 'You approved it and have not applied yet.', group: 'apply', color: 'var(--db-wait)' },
+    { id: 'applied', label: 'Applied', hint: 'Application sent.', group: 'tracking', color: 'var(--db-score-high)' },
+    { id: 'interviewing', label: 'Interviewing', hint: 'In the interview process.', group: 'tracking', color: 'var(--db-score-high)' },
+    { id: 'offer', label: 'Offer', hint: 'You have an offer.', group: 'tracking', color: 'var(--db-score-high)' },
+    { id: 'closed', label: 'Closed', hint: 'The process is over.', group: 'tracking', color: 'var(--db-faint)' },
+    { id: 'rejected', label: 'Rejected', hint: 'You decided it is not for you.', group: 'set_aside', color: 'var(--db-faint)' },
+    { id: 'cold', label: 'Cold', hint: 'The posting went stale before you decided.', group: 'set_aside', color: 'var(--db-faint)' },
+    { id: 'dropped', label: 'Dropped', hint: 'Cut by a rule after the agent read the JD.', group: 'set_aside', color: 'var(--db-faint)' },
+    { id: 'no_longer_open', label: 'No longer open', hint: 'Was waiting on you, but the posting closed.', group: 'set_aside', color: 'var(--db-faint)' },
 ];
 
 export const BUCKET_BY_ID = Object.fromEntries(BUCKETS.map((b) => [b.id, b])) as Record<BucketId, BucketDef>;

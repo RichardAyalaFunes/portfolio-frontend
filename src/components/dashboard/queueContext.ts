@@ -11,6 +11,8 @@ export interface QueueOutletContext {
     onApplicationAdded?: (created: JobApplication) => void;
     /** The role was archived: take it out of the list. */
     onApplicationRemoved: (id: string) => void;
+    /** The detail is shown in the panel over the table, which has its own Close and covers the navigation. */
+    inPanel?: boolean;
     /** Every role as "Company: Title", for the notes editor's @ links. */
     roles?: Array<{ id: string; label: string }>;
 }

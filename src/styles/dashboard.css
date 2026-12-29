@@ -7,16 +7,28 @@
     --db-bg: #0f1115;
     --db-surface: #171a20;
     --db-surface-2: #21252d;
+    --db-surface-3: #2d333e;
     --db-border: #2c313b;
+    --db-line: #20242c; /* hairlines between rows: structure, not content */
+
+    /* Text in three steps: read first, read next, look up when needed. */
     --db-text: #f1f3f6;
     --db-muted: #a3aab6;
+    --db-faint: #808a99;
+
+    /* Blue means one thing: something he can act on (next step, link, selection). */
     --db-accent: #60a5fa;
 
-    /* Score tiers: gray < 76, yellow 76-81, green 82-89, red 90+. */
-    --db-score-low: #9ca3af;
-    --db-score-mid: #facc15;
+    /* Score tiers are one ramp, more green = better: gray < 76, plain 76-81, green 82-89, solid green 90+.
+       Red is kept for rejecting, deleting and errors, so a great score never looks like a warning. */
+    --db-score-low: #808a99;
+    --db-score-mid: #cfd5de;
     --db-score-high: #34d399;
-    --db-score-top: #fb4f6b;
+    --db-score-top: #4ade80;
+
+    /* Status hues, shared by pills, filters and stages: blue decide, amber your turn to act, green in progress,
+       purple check something, gray over. */
+    --db-wait: #fbbf24;
 
     /* VC-backed roles: a filled badge and a stripe on the card's left edge. */
     --db-vc: #ff8a1f;
@@ -37,13 +49,9 @@
     background: var(--db-bg);
     color: var(--db-text);
     min-height: 100vh;
-    font-size: 15px;
-}
-
-@media (min-width: 640px) {
-    .dashboard-scope {
-        font-size: 16px;
-    }
+    font-size: 16px;
+    line-height: 24px;
+    color-scheme: dark; /* native date and select controls draw light icons */
 }
 
 .dashboard-scope button {
@@ -106,6 +114,109 @@
     animation: dashboard-skeleton-pulse 1.4s ease-in-out infinite;
 }
 
+/* ── Layout system ──────────────────────────────────────────────────────────
+   Space: multiples of 8 (4 only inside a control or between a label and its value).
+   Type: 12/16 look-up, 14/20 working text, 16/24 headings and what he decides on, 24/32 the role's name.
+   Three weights: 400 reading, 500 controls, 600 headings and numbers. */
+.db-page-title { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em; }
+.dashboard-scope .db-heading { font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: 0; }
+.db-lead { font-size: 16px; line-height: 24px; }
+.db-body { font-size: 14px; line-height: 20px; }
+.db-meta { font-size: 12px; line-height: 16px; }
+.db-muted { color: var(--db-muted); }
+.db-faint { color: var(--db-faint); }
+.db-stack { display: flex; flex-direction: column; gap: 32px; }
+
+/* Buttons. One look per meaning, the same in the table, the drawer and the forms:
+   primary = the next step, plain = an alternative, danger = turns the role down. */
+.dashboard-scope .db-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid transparent;
+    font-size: 14px; line-height: 20px; font-weight: 500; white-space: nowrap;
+    color: var(--db-text); background: var(--db-surface-2); transition: background 0.15s, color 0.15s;
+}
+.dashboard-scope .db-btn:hover:not(:disabled) { background: var(--db-surface-3); }
+.dashboard-scope .db-btn:disabled { opacity: 0.5; }
+.dashboard-scope .db-btn--lg { min-height: 40px; padding: 0 16px; }
+.dashboard-scope .db-btn--icon { width: 32px; padding: 0; flex-shrink: 0; }
+.dashboard-scope .db-btn--icon.db-btn--lg { width: 40px; }
+.dashboard-scope .db-btn--quiet { background: transparent; color: var(--db-muted); }
+.dashboard-scope .db-btn--quiet:hover:not(:disabled) { color: var(--db-text); }
+.dashboard-scope .db-btn--danger { background: transparent; color: var(--db-band-drop); }
+.dashboard-scope .db-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--db-band-drop) 14%, transparent); }
+.dashboard-scope .db-btn--primary { background: var(--db-accent); color: #0b0e14; font-weight: 600; }
+.dashboard-scope .db-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--db-accent) 85%, white); }
+/* In a table the same button repeats on every row, so it is tinted and only fills on the row in hand. */
+.dashboard-scope .db-btn--primary-soft { background: color-mix(in srgb, var(--db-accent) 14%, transparent); color: var(--db-accent); }
+.dashboard-scope tr:hover .db-btn--primary-soft, .dashboard-scope .db-btn--primary-soft:hover:not(:disabled), .dashboard-scope .db-btn--primary-soft:focus-visible { background: var(--db-accent); color: #0b0e14; }
+
+.dashboard-scope :is(button, a, [role='button'], [role='separator'], input, select, textarea, summary):focus-visible { outline: 2px solid var(--db-accent); outline-offset: 2px; }
+
+/* Filters are navigation, not actions: quiet until chosen, and chosen is a raised gray, never the action blue. */
+.dashboard-scope .db-tab {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border-radius: 8px;
+    font-size: 14px; line-height: 20px; font-weight: 500; white-space: nowrap; color: var(--db-muted); background: transparent;
+}
+.dashboard-scope .db-tab:hover { color: var(--db-text); background: var(--db-surface); }
+.dashboard-scope .db-tab[aria-pressed='true'], .dashboard-scope .db-tab[data-active='true'] { color: var(--db-text); background: var(--db-surface-3); }
+.db-tab .db-count { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--db-faint); }
+.dashboard-scope .db-tab--small { font-size: 12px; line-height: 16px; padding: 0 8px; }
+
+.db-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 16px; color: var(--db-muted); }
+.dashboard-scope .db-input { min-height: 32px; padding: 4px 8px; border-radius: 8px; font-size: 14px; line-height: 20px; min-width: 0; }
+
+.db-tag { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px; border-radius: 6px; font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--db-muted); background: var(--db-surface-2); }
+
+.db-score { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 32px; border-radius: 8px; font-size: 16px; line-height: 24px; font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.db-score--lg { width: 56px; height: 56px; border-radius: 12px; font-size: 24px; line-height: 32px; }
+
+.db-table { width: 100%; min-width: 880px; border-collapse: collapse; }
+.db-table th { padding: 8px 16px; text-align: left; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--db-faint); white-space: nowrap; }
+.db-table td { padding: 10px 16px; vertical-align: middle; font-size: 14px; line-height: 20px; }
+.db-table th:first-child, .db-table td:first-child { padding-left: 24px; }
+.db-table th:last-child, .db-table td:last-child { padding-right: 24px; text-align: right; }
+.db-table td.db-group { padding: 24px 24px 8px; text-align: left; }
+/* 24 + 20 of text and 10 around it: 64 a row. The hairline is a shadow so it adds nothing. */
+.db-row { cursor: pointer; box-shadow: inset 0 -1px 0 var(--db-line); }
+.db-row:hover { background: var(--db-surface); }
+.db-row[data-selected='true'] { background: color-mix(in srgb, var(--db-accent) 12%, transparent); }
+
+/* Why apply / why not: read as a pair, side by side when the drawer is wide enough. */
+.db-fit { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; }
+.db-fit > div { padding-left: 16px; border-left: 3px solid var(--fit); }
+
+.db-props { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: start; }
+.db-props > dt { font-size: 12px; line-height: 16px; padding-top: 8px; color: var(--db-muted); }
+
+.db-ladder { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 4px; }
+.dashboard-scope .db-step { min-height: 48px; padding: 4px 8px; border-radius: 8px; text-align: left; font-size: 12px; line-height: 16px; color: var(--db-faint); border: 1px solid var(--db-border); }
+.dashboard-scope .db-step:hover { color: var(--db-text); }
+.dashboard-scope .db-step[aria-pressed='true'] { color: var(--db-text); font-weight: 600; border-color: transparent; background: color-mix(in srgb, var(--db-score-high) 18%, transparent); }
+.db-step small { display: block; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--db-muted); }
+
+/* Main navigation: a bar at the bottom on a phone, at the top on a desktop. */
+.dashboard-nav { background: var(--db-surface); border-top: 1px solid var(--db-border); }
+.dashboard-nav-link { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--db-muted); }
+.dashboard-nav-link.active { color: var(--db-text); font-weight: 500; }
+.dashboard-nav-link.active svg { color: var(--db-accent); }
+@media (min-width: 1024px) {
+    .dashboard-nav { background: var(--db-bg); border-top: 0; border-bottom: 1px solid var(--db-line); }
+    .dashboard-nav-link { flex-direction: row; gap: 8px; min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: 14px; line-height: 20px; }
+    .dashboard-nav-link:hover { color: var(--db-text); }
+}
+
+@media (pointer: coarse) {
+    .dashboard-scope .db-btn, .dashboard-scope .db-tab { min-height: 40px; }
+    .dashboard-scope .db-btn--icon { width: 40px; }
+}
+@media (max-width: 639px) {
+    .db-props { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .db-props > dd { margin-bottom: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-scope *, .dashboard-scope *::before, .dashboard-scope *::after { transition: none !important; animation: none !important; }
+}
+
 /* Requirements vs my profile: the three-column table when its own box is wide enough, stacked cards when it is
    not. A container query rather than a viewport one because the width that matters is the detail pane's, which
    moves with the queue drawer. The markup carries both layouts; the one that does not apply is display: none,
@@ -135,7 +246,7 @@
 }
 
 /* Notion-style notes editor (notesEditor.ts) */
-.notes-editor { position: relative; border: 1px solid var(--db-border); border-radius: 12px; padding: 10px 12px; }
+.notes-editor { position: relative; border: 1px solid var(--db-border); border-radius: 12px; padding: 16px; font-size: 14px; line-height: 24px; }
 .notes-editor .ne-crumbs { font-size: 13px; color: var(--db-muted); margin-bottom: 4px; }
 .notes-editor .ne-crumbs a { cursor: pointer; color: var(--db-accent); }
 .notes-editor .ne-title { width: 100%; background: none; border: 0; font-size: 20px; font-weight: 600; padding: 0 0 6px; }
@@ -145,9 +256,9 @@
 /* The scroll margin keeps the line being written clear of the sticky review bar. */
 .notes-editor .ne-blk { scroll-margin: 24px 0 150px; outline: none; padding: 3px 2px; min-height: 1.6em; white-space: pre-wrap; }
 .notes-editor .ne-blk:empty::before { content: attr(data-ph); color: color-mix(in srgb, var(--db-muted) 55%, transparent); }
-.notes-editor .ne-blk[data-t='h'] { font-size: 24px; font-weight: 600; line-height: 1.3; margin-top: 10px; }
-.notes-editor .ne-blk[data-t='h'][data-lvl='2'] { font-size: 20px; margin-top: 8px; }
-.notes-editor .ne-blk[data-t='h'][data-lvl='3'] { font-size: 17px; margin-top: 6px; }
+.notes-editor .ne-blk[data-t='h'] { font-size: 20px; font-weight: 600; line-height: 1.4; margin-top: 16px; }
+.notes-editor .ne-blk[data-t='h'][data-lvl='2'] { font-size: 16px; margin-top: 8px; }
+.notes-editor .ne-blk[data-t='h'][data-lvl='3'] { font-size: 14px; margin-top: 8px; }
 .notes-editor .ne-blk:first-child { margin-top: 0; }
 .notes-editor .ne-blk[data-t='li'] { padding-left: 22px; position: relative; }
 .notes-editor .ne-blk[data-t='li']::after { content: ''; position: absolute; left: 8px; top: 0.75em; width: 5px; height: 5px; border-radius: 50%; background: var(--db-text); }
@@ -164,7 +275,7 @@
 .notes-editor .ne-menu button { display: flex; width: 100%; justify-content: space-between; min-height: 34px; padding: 4px 8px; border-radius: 6px; text-align: left; font-size: 14px; }
 .notes-editor .ne-menu button.hl, .notes-editor .ne-menu button:hover { background: var(--db-border); }
 .notes-editor .ne-menu small { color: var(--db-muted); }
-.notes-editor .ne-keys { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--db-muted); margin-top: 8px; }
+.notes-editor .ne-keys { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; line-height: 16px; color: var(--db-faint); margin-top: 16px; }
 .notes-editor .ne-blk[data-t='sub']:focus { background: var(--db-surface-2); border-radius: 6px; }
 
 /* The role page over the table; its left edge resizes it on desktop. */

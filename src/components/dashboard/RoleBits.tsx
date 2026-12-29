@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { dashboardApi, type JobApplication } from '../../api/dashboardApi';
+import { scoreColorVar } from './dashboardTokens';
 import {
     CVS,
     OUTCOMES,
@@ -17,21 +18,34 @@ import {
 
 const TONE: Record<StatusTone, string> = {
     review: 'var(--db-accent)',
-    apply: 'var(--db-score-mid)',
+    flag: 'var(--db-band-flag)',
+    apply: 'var(--db-wait)',
     active: 'var(--db-score-high)',
-    hold: 'var(--db-band-flag)',
-    closed: 'var(--db-muted)',
+    hold: 'var(--db-faint)',
+    closed: 'var(--db-faint)',
 };
 
 export function StatusPill({ app }: { app: JobApplication }) {
     const s = statusOf(app);
     return (
-        <span
-            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap"
-            style={{ background: 'var(--db-surface-2)', color: 'var(--db-text)' }}
-        >
-            <i className="w-2 h-2 rounded-full inline-block" style={{ background: TONE[s.tone] }} />
+        <span className="inline-flex items-center gap-2 db-body font-medium whitespace-nowrap" style={{ color: s.tone === 'closed' ? 'var(--db-muted)' : 'var(--db-text)' }}>
+            <i className="w-2 h-2 rounded-full inline-block shrink-0" style={{ background: TONE[s.tone] }} aria-hidden />
             {s.label}
+        </span>
+    );
+}
+
+/** The fit score. The strongest tier is solid, so the eye lands there first; the rest step down. */
+export function ScoreBadge({ score, large = false }: { score: number | null; large?: boolean }) {
+    if (score === null) return null;
+    const color = scoreColorVar(score);
+    const style =
+        score >= 90
+            ? { background: color, color: '#0b0e14' }
+            : { color, background: score >= 82 ? `color-mix(in srgb, ${color} 16%, transparent)` : 'var(--db-surface-2)' };
+    return (
+        <span className={`db-score${large ? ' db-score--lg' : ''}`} style={style} title={`Score ${score}`}>
+            {score}
         </span>
     );
 }
@@ -42,40 +56,29 @@ export function fmtDay(iso: string | null | undefined): string {
     return d && m ? `${d}/${m}` : iso;
 }
 
+/** How far the process got: seven steps, the reached ones filled. Nothing before he applies. */
 export function StageCell({ app }: { app: JobApplication }) {
     const r = stageReached(app);
-    if (!r) return <span className="text-xs" style={{ color: 'var(--db-muted)' }}>Not applied</span>;
+    if (!r) return null;
     return (
-        <span className="inline-flex items-center gap-2 text-sm whitespace-nowrap">
+        <span className="inline-flex items-center gap-2 db-meta whitespace-nowrap" style={{ color: 'var(--db-muted)' }}>
             <span className="inline-flex gap-0.5" aria-hidden>
                 {WS_STAGES.map((s, i) => (
-                    <i
-                        key={s}
-                        className="w-2 h-2 rounded-sm inline-block"
-                        style={{ background: i <= r.index ? 'var(--db-score-high)' : 'var(--db-surface-2)' }}
-                    />
+                    <i key={s} className="w-2 h-1 rounded-sm inline-block" style={{ background: i <= r.index ? 'var(--db-score-high)' : 'var(--db-surface-3)' }} />
                 ))}
             </span>
             {r.stage}
-            {r.date && <span className="text-xs" style={{ color: 'var(--db-muted)' }}>{fmtDay(r.date)}</span>}
+            {r.date && <span style={{ color: 'var(--db-faint)' }}>{fmtDay(r.date)}</span>}
         </span>
     );
 }
 
-const SRC_COLOR: Record<Source, string> = {
-    you: 'var(--db-surface-2)',
-    Claude: 'var(--db-score-top)',
-    Codex: 'var(--db-band-flag)',
-    Search: 'var(--db-score-mid)',
-};
-
+/** Who wrote an entry. Only named for the agents: an unmarked entry is his own. */
 export function SrcBadge({ src }: { src: Source }) {
+    if (src === 'you') return null;
     return (
-        <span
-            className="inline-block px-1.5 rounded text-[10px] font-bold mr-1 align-middle"
-            style={{ background: SRC_COLOR[src] ?? SRC_COLOR.you, color: src === 'you' ? 'var(--db-muted)' : '#0f1115' }}
-        >
-            {src === 'you' ? 'You' : src}
+        <span className="inline-block px-1 rounded db-meta font-medium mr-1" style={{ background: 'var(--db-surface-2)', color: 'var(--db-muted)' }}>
+            {src}
         </span>
     );
 }
@@ -92,14 +95,58 @@ export async function saveWorkspace(app: JobApplication, workspace: Workspace): 
 }
 
 const MENU_OPTIONS: Record<Exclude<ActionMenu, null>, { prompt: string; options: ReadonlyArray<string>; action: string }> = {
-    skip: { prompt: 'Why skip?', options: SKIP_REASONS, action: 'skip' },
+    skip: { prompt: 'Why reject?', options: SKIP_REASONS, action: 'skip' },
     close: { prompt: 'How did it end?', options: OUTCOMES, action: 'close' },
     cv: { prompt: 'Which CV?', options: CVS, action: 'applied' },
 };
 
-/** The one-click actions for a role's current state; a menu action asks one question inline. */
-export function RowActions({ app, onSaved }: { app: JobApplication; onSaved: (a: JobApplication) => void }) {
+/**
+ * The steps a role can take from its current state, next step first. Same words and same colors
+ * in the table and in the drawer; an action that needs an answer asks it in place.
+ */
+export function ActionButtons({
+    app,
+    busy,
+    onRun,
+    large = false,
+}: {
+    app: JobApplication;
+    busy: boolean;
+    onRun: (action: string, value?: string) => Promise<unknown>;
+    large?: boolean;
+}) {
     const [menu, setMenu] = useState<ActionMenu>(null);
+    const size = large ? 'db-btn--lg' : '';
+
+    if (menu) {
+        const m = MENU_OPTIONS[menu];
+        return (
+            <div className="flex gap-2 flex-wrap items-center justify-start" role="group" aria-label={m.prompt}>
+                <span className="db-body" style={{ color: 'var(--db-muted)' }}>{m.prompt}</span>
+                {m.options.map((o) => (
+                    <button key={o} disabled={busy} className={`db-btn ${size}`} onClick={() => void onRun(m.action, o).then(() => setMenu(null))}>
+                        {menu === 'cv' ? `${o} CV` : o}
+                    </button>
+                ))}
+                <button className={`db-btn db-btn--quiet ${size}`} onClick={() => setMenu(null)}>Cancel</button>
+            </div>
+        );
+    }
+    const kind = (a: { id: string; primary?: boolean }) =>
+        a.primary ? (large ? 'db-btn--primary' : 'db-btn--primary-soft') : a.id === 'skip' ? 'db-btn--danger' : large ? '' : 'db-btn--quiet';
+    return (
+        <div className={`flex gap-2 items-center ${large ? 'flex-wrap' : ''}`}>
+            {actionsFor(app).map((a) => (
+                <button key={a.id} disabled={busy} className={`db-btn ${kind(a)} ${size}`} onClick={() => (a.menu ? setMenu(a.menu) : void onRun(a.id))}>
+                    {a.label}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+/** The actions on a table row, which save on their own. */
+export function RowActions({ app, onSaved }: { app: JobApplication; onSaved: (a: JobApplication) => void }) {
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
 
@@ -108,7 +155,6 @@ export function RowActions({ app, onSaved }: { app: JobApplication; onSaved: (a:
         setFailed(false);
         try {
             onSaved(await applyRowAction(app, action, value));
-            setMenu(null);
         } catch {
             setFailed(true);
         } finally {
@@ -116,44 +162,10 @@ export function RowActions({ app, onSaved }: { app: JobApplication; onSaved: (a:
         }
     }
 
-    const btn = (primary = false) =>
-        ({
-            minHeight: 30,
-            padding: '3px 10px',
-            borderRadius: 8,
-            fontSize: 12,
-            fontWeight: 600,
-            whiteSpace: 'nowrap',
-            background: primary ? 'var(--db-text)' : 'var(--db-surface-2)',
-            color: primary ? 'var(--db-bg)' : 'var(--db-text)',
-            border: '1px solid var(--db-border)',
-            opacity: busy ? 0.6 : 1,
-        }) as const;
-
-    const stop = (e: React.MouseEvent) => e.stopPropagation();
-
-    if (menu) {
-        const m = MENU_OPTIONS[menu];
-        return (
-            <div className="flex gap-1 flex-wrap items-center" onClick={stop}>
-                <span className="text-xs mr-1" style={{ color: 'var(--db-muted)' }}>{m.prompt}</span>
-                {m.options.map((o) => (
-                    <button key={o} disabled={busy} style={btn()} onClick={() => run(m.action, o)}>
-                        {menu === 'cv' ? `${o} CV` : o}
-                    </button>
-                ))}
-                <button style={{ ...btn(), background: 'transparent' }} onClick={() => setMenu(null)}>Cancel</button>
-            </div>
-        );
-    }
     return (
-        <div className="flex gap-1 flex-wrap items-center" onClick={stop}>
-            {actionsFor(app).map((a) => (
-                <button key={a.id} disabled={busy} style={btn(a.primary)} onClick={() => (a.menu ? setMenu(a.menu) : run(a.id))}>
-                    {a.label}
-                </button>
-            ))}
-            {failed && <span className="text-xs" style={{ color: 'var(--db-band-drop)' }}>Not saved</span>}
+        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+            <ActionButtons app={app} busy={busy} onRun={run} />
+            {failed && <span className="db-meta" style={{ color: 'var(--db-band-drop)' }}>Not saved</span>}
         </div>
     );
 }

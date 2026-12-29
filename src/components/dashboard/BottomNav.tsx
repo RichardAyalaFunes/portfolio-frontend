@@ -6,81 +6,69 @@ interface BottomNavProps {
     onAddClick: () => void;
 }
 
-const linkStyle = (isActive: boolean) => ({
-    color: isActive ? 'var(--db-accent)' : 'var(--db-muted)',
-});
-
 export function BottomNav({ onSignOut, onAddClick }: BottomNavProps) {
     return (
         <nav
-            className="fixed bottom-0 inset-x-0 lg:sticky lg:top-0 lg:bottom-auto flex items-center justify-around lg:justify-end lg:gap-6 px-4 py-2 lg:py-3 z-20"
-            style={{ background: 'var(--db-surface)', borderTop: '1px solid var(--db-border)', borderBottom: '1px solid transparent' }}
+            className="dashboard-nav fixed bottom-0 inset-x-0 lg:static lg:order-first flex items-center justify-around lg:justify-start lg:gap-1 px-4 py-2 lg:px-3 z-20"
         >
             <NavLink
                 to="/dashboard"
                 end
-                className="flex flex-col lg:flex-row items-center gap-0.5 lg:gap-1.5 text-xs"
-                style={({ isActive }) => linkStyle(isActive)}
+                className="dashboard-nav-link"
             >
-                <LayoutList size={20} />
+                <LayoutList size={16} />
                 <span>Queue</span>
             </NavLink>
 
             <button
                 onClick={onAddClick}
-                className="flex flex-col items-center justify-center rounded-full -mt-6 lg:mt-0 lg:order-first w-14 h-14 lg:w-9 lg:h-9"
+                className="flex flex-col items-center justify-center rounded-full -mt-6 w-14 h-14 lg:hidden"
                 style={{ background: 'var(--db-accent)', color: '#0b0e14' }}
                 aria-label="Add role"
             >
-                <Plus size={22} className="lg:hidden" />
-                <Plus size={16} className="hidden lg:block" />
+                <Plus size={24} />
             </button>
 
             <NavLink
                 to="/dashboard/metrics"
-                className="flex flex-col lg:flex-row items-center gap-0.5 lg:gap-1.5 text-xs"
-                style={({ isActive }) => linkStyle(isActive)}
+                className="dashboard-nav-link"
             >
-                <BarChart3 size={20} />
+                <BarChart3 size={16} />
                 <span>Metrics</span>
             </NavLink>
 
             <NavLink
                 to="/dashboard/searches"
-                className="flex flex-col lg:flex-row items-center gap-0.5 lg:gap-1.5 text-xs"
-                style={({ isActive }) => linkStyle(isActive)}
+                className="dashboard-nav-link"
             >
-                <Search size={20} />
+                <Search size={16} />
                 <span>Searches</span>
             </NavLink>
 
             <NavLink
                 to="/dashboard/rules"
-                className="flex flex-col lg:flex-row items-center gap-0.5 lg:gap-1.5 text-xs"
-                style={({ isActive }) => linkStyle(isActive)}
+                className="dashboard-nav-link"
             >
-                <ListChecks size={20} />
+                <ListChecks size={16} />
                 <span>Rules</span>
             </NavLink>
 
             <NavLink
                 to="/dashboard/knowledge"
-                className="flex flex-col lg:flex-row items-center gap-0.5 lg:gap-1.5 text-xs"
-                style={({ isActive }) => linkStyle(isActive)}
+                className="dashboard-nav-link"
             >
-                <BookOpen size={20} />
+                <BookOpen size={16} />
                 <span>Knowledge</span>
             </NavLink>
 
-
-            <button
-                onClick={onSignOut}
-                className="hidden lg:flex flex-row items-center gap-1.5 text-xs"
-                style={{ color: 'var(--db-muted)' }}
-            >
-                <LogOut size={16} />
-                <span>Sign out on this device</span>
-            </button>
+            <div className="hidden lg:flex items-center gap-2 ml-auto">
+                <button onClick={onAddClick} className="db-btn">
+                    <Plus size={16} /> Add role
+                </button>
+                <button onClick={onSignOut} className="db-btn db-btn--quiet db-btn--icon" aria-label="Sign out on this device" title="Sign out on this device">
+                    <LogOut size={16} />
+                </button>
+            </div>
         </nav>
     );
 }
