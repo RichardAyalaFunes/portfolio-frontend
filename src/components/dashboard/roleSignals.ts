@@ -26,18 +26,24 @@ export function isRoleKind(value: unknown): value is RoleKind {
 
 type KindInput = Pick<JobApplication, 'title' | 'group'> & { secondary_lanes?: string[] | null };
 
-const KIND_RULES: ReadonlyArray<[RoleKind, RegExp, string]> = [
-    ['ai', /\b(ai|ml|llm|genai|gen ai|machine learning|agents?|agentic|applied scientist)\b/i, 'ai_engineer'],
-    ['backend', /\b(back[- ]?end|python|platform|api|django|fastapi)\b/i, 'backend_engineer'],
-    ['fde', /\b(forward[- ]deployed|fde|solutions? engineer|deployment engineer)\b/i, 'forward_deployed_engineer'],
-    ['founding', /\b(founding|first engineer)\b/i, 'founding_engineer'],
-    ['fullstack', /\b(full[- ]?stack)\b/i, 'full_stack_engineer'],
+/** Kind, the title words that mean it, and every lane name the agents have stored for it. */
+const KIND_RULES: ReadonlyArray<[RoleKind, RegExp, ReadonlyArray<string>]> = [
+    ['ai', /\b(ai|ml|llm|genai|gen ai|machine learning|agents?|agentic|applied scientist)\b/i, ['ai_engineer']],
+    ['backend', /\b(back[- ]?end|python|platform|api|django|fastapi)\b/i, ['backend', 'backend_engineer']],
+    ['fde', /\b(forward[- ]deployed|fde|solutions? engineer|deployment engineer)\b/i, ['forward_deployed_engineer', 'fde']],
+    ['founding', /\b(founding|first engineer)\b/i, ['founding_engineer']],
+    ['fullstack', /\b(full[- ]?stack)\b/i, ['full_stack', 'full_stack_engineer']],
 ];
 
 /** Every kind a role belongs to: a role can be both AI and Full Stack. */
 export function roleKinds(app: KindInput): RoleKind[] {
-    const lanes = [app.group, ...(app.secondary_lanes ?? [])].filter(Boolean);
-    return KIND_RULES.filter(([, re, lane]) => re.test(app.title) || lanes.includes(lane)).map(([kind]) => kind);
+    const lanes = [app.group, ...(app.secondary_lanes ?? [])];
+    return KIND_RULES.filter(([, re, names]) => re.test(app.title) || lanes.some((l) => l && names.includes(l))).map(([kind]) => kind);
+}
+
+/** The kind a stored lane name stands for, or null. */
+export function kindOfLane(lane: string): RoleKind | null {
+    return KIND_RULES.find(([, , names]) => names.includes(lane))?.[0] ?? null;
 }
 
 // ── Venture backing ─────────────────────────────────────────────────────────
