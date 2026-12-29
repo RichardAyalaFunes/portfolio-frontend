@@ -23,6 +23,7 @@ import {
 } from './queueBuckets';
 import { ROLE_KINDS, roleKinds } from './roleSignals';
 import { clampDrawerWidth, loadDrawerWidth, saveDrawerWidth } from './drawerWidth';
+import { RolePanel } from './RolePanel';
 import { loadQueuePrefs, saveQueuePrefs, type QueuePrefs } from './queuePrefs';
 import { useApplications } from './useApplications';
 
@@ -404,21 +405,9 @@ export function Queue({ refreshToken }: QueueProps) {
 
             {isTable ? (
                 hasDetail && (
-                    <>
-                        <div className="fixed inset-0 z-40" style={{ background: '#0008' }} onClick={() => navigate('/dashboard')} />
-                        <aside
-                            className="fixed top-0 right-0 bottom-0 z-50 overflow-y-auto"
-                            style={{ width: 'min(860px, 100vw)', background: 'var(--db-bg)', borderLeft: '1px solid var(--db-border)' }}
-                            aria-label="Role page"
-                        >
-                            <div className="flex justify-end px-4 pt-3">
-                                <button onClick={() => navigate('/dashboard')} className="text-sm px-3 rounded-lg" style={{ minHeight: 32, background: 'var(--db-surface-2)' }}>
-                                    Close
-                                </button>
-                            </div>
-                            <Outlet context={outletContext} />
-                        </aside>
-                    </>
+                    <RolePanel onClose={() => navigate('/dashboard')}>
+                        <Outlet context={outletContext} />
+                    </RolePanel>
                 )
             ) : (
                 <div className={`${hasDetail ? 'block' : 'hidden lg:flex'} flex-1 lg:items-center lg:justify-center lg:overflow-y-auto`}>

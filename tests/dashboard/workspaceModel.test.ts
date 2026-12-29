@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { actionsFor, runAction, sectionOf, stageReached, statusOf, withStage } from '../../src/components/dashboard/workspaceModel.ts';
+import {
+    docOf,
+    formatHeading,
+    hasLink,
+    parseHeading, actionsFor, runAction, sectionOf, stageReached, statusOf, withStage } from '../../src/components/dashboard/workspaceModel.ts';
 
 const role = (over: Record<string, unknown> = {}) => ({
     status: 'To validate',
@@ -42,5 +46,24 @@ describe('workspace model', () => {
         assert.deepEqual(closed.patch, { stage: 'Closed' });
         assert.equal(closed.workspace.outcome, 'Not even close');
         assert.match(closed.workspace.activity?.at(-1)?.text ?? '', /after Applied/);
+    });
+});
+
+describe('notes doc', () => {
+    it('starts empty instead of copying the AI notes in', () => {
+        assert.deepEqual(docOf({}), { blocks: [{ t: 'p', x: '' }], pages: [] });
+    });
+
+    it('keeps heading levels through the one heading type the backend stores', () => {
+        for (const level of [1, 2, 3] as const) assert.deepEqual(parseHeading(formatHeading(level, 'Prep')), { level, text: 'Prep' });
+        assert.deepEqual(parseHeading('Saved before levels existed'), { level: 1, text: 'Saved before levels existed' });
+        assert.deepEqual(parseHeading('#hashtag'), { level: 1, text: '#hashtag' });
+    });
+});
+
+describe('hasLink', () => {
+    it('sees the same posting through protocol, www and trailing slash', () => {
+        assert.equal(hasLink([{ url: 'http://www.jobs.dev/1/' }], 'https://jobs.dev/1'), true);
+        assert.equal(hasLink([{ url: 'https://jobs.dev/2' }], 'https://jobs.dev/1'), false);
     });
 });

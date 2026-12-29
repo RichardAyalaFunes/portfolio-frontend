@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import type { JobApplication } from '../../api/dashboardApi';
+import { statedSalary } from './cardText';
 import { RowActions, SrcBadge, StageCell, StatusPill, fmtDay } from './RoleBits';
 import { VcBadge } from './YcBadge';
 import { scoreColorVar } from './dashboardTokens';
@@ -117,8 +118,8 @@ export function TableView({ rows, sort, selectedId, onSaved }: Props) {
                                               <td className={`${td} text-xs whitespace-nowrap`}>
                                                   {money.offer && <div>Offer {money.offer}</div>}
                                                   {money.want && <div style={{ color: 'var(--db-muted)' }}>Want {money.want}</div>}
-                                                  {!money.offer && !money.want && app.salary_text && (
-                                                      <div className="truncate" style={{ maxWidth: 140, color: 'var(--db-muted)' }}>{app.salary_text}</div>
+                                                  {!money.offer && !money.want && statedSalary(app.salary_text) && (
+                                                      <div className="truncate" style={{ maxWidth: 140, color: 'var(--db-muted)' }}>{statedSalary(app.salary_text)}</div>
                                                   )}
                                               </td>
                                               <td className={td}>

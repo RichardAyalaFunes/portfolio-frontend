@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, MoreVertical, ChevronDown } from 'lucide-react';
+import { ArrowLeft, MoreVertical, ChevronDown } from 'lucide-react';
 import { dashboardApi, type JobApplication, type RoleContact } from '../../api/dashboardApi';
 import { BucketChip } from './BucketChip';
 import { VcBadge } from './YcBadge';
@@ -295,23 +295,10 @@ function LoadedApplicationDetail({ applicationId }: { applicationId: string }) {
                     </div>
                 )}
 
-                {current.jd_url && (
-                    <a
-                        href={current.jd_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 mt-4 px-4 py-2 rounded-xl text-sm font-medium"
-                        style={{ background: 'var(--db-surface-2)' }}
-                    >
-                        Open posting <ExternalLink size={14} />
-                    </a>
-                )}
-
                 <div className="grid grid-cols-2 gap-3 mt-5 text-sm">
                     <Fact label="Location" value={current.location_text} />
                     <Fact label="Work mode" value={current.work_mode} />
                     <Fact label="Type" value={current.employment_type} />
-                    <Fact label="Salary" value={current.salary_text} />
                     <Fact label="Lane" value={current.group ? laneLabel(current.group) : null} />
                     <Fact label="Also fits" value={current.secondary_lanes?.length ? current.secondary_lanes.map(laneLabel).join(', ') : null} />
                     <Fact label="Source" value={current.source} />
@@ -363,11 +350,16 @@ function LoadedApplicationDetail({ applicationId }: { applicationId: string }) {
                 </div>
 
                 <div className="mt-5">
-                    <label htmlFor="role-notes" className="text-xs uppercase tracking-wide" style={{ color: 'var(--db-muted)' }}>
-                        Notes
+                    <label htmlFor="role-notes" className="font-medium">
+                        Notes for the AI
                     </label>
+                    <p id="role-notes-help" className="text-xs" style={{ color: 'var(--db-muted)' }}>
+                        Why you approved or rejected this role. The search agent reads it before its next search.
+                    </p>
                     <textarea
                         id="role-notes"
+                        aria-describedby="role-notes-help"
+                        placeholder="e.g. Rejected: needs 5+ years of AWS"
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         onKeyDown={(e) => {
