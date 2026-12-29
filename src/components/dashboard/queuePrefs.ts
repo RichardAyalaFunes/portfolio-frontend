@@ -1,5 +1,5 @@
 /**
- * The queue's remembered filters: which buckets, which lanes, source, run and
+ * The queue's remembered filters: which buckets, which role types, source, run and
  * sort Richard last picked. They are read on load and written on every change,
  * so reopening the dashboard shows his own quick filters, not a reset list.
  * The search box is deliberately not remembered (a stale search looks like an
@@ -10,13 +10,11 @@
  */
 
 import { DEFAULT_BUCKETS, DEFAULT_SORT, SORT_KEYS, isBucketId, type BucketId } from './queueBuckets.ts';
-import { isRoleKind, type RoleKind } from './roleSignals.ts';
+import { isRoleKind, kindOfLane, type RoleKind } from './roleSignals.ts';
 
 export interface QueuePrefs {
     /** Empty means "All stages", which is a choice Richard can make and keep. */
     buckets: BucketId[];
-    /** Empty means every lane. */
-    lanes: string[];
     source?: string;
     run?: string;
     sort: string;
@@ -41,7 +39,7 @@ function browserStorage(): PrefsStorage | null {
 }
 
 export function defaultQueuePrefs(): QueuePrefs {
-    return { buckets: [...DEFAULT_BUCKETS], lanes: [], sort: DEFAULT_SORT, kinds: [], vcOnly: false, layout: 'table' };
+    return { buckets: [...DEFAULT_BUCKETS], sort: DEFAULT_SORT, kinds: [], vcOnly: false, layout: 'table' };
 }
 
 function optionalString(value: unknown): string | undefined {
@@ -68,9 +66,15 @@ export function parseQueuePrefs(raw: string | null): QueuePrefs {
         buckets = known.length > 0 || stored.buckets.length === 0 ? known : fallback.buckets;
     }
 
+    // The lane dropdown was merged into the role types: carry over what he had picked there.
+    let kinds = Array.isArray(stored.kinds) ? stored.kinds.filter(isRoleKind) : [];
+    if (kinds.length === 0 && Array.isArray(stored.lanes)) {
+        const fromLanes = stored.lanes.map((lane) => (typeof lane === 'string' ? kindOfLane(lane) : null));
+        kinds = [...new Set(fromLanes.filter(isRoleKind))];
+    }
+
     return {
         buckets,
-        lanes: Array.isArray(stored.lanes) ? stored.lanes.filter((lane): lane is string => typeof lane === 'string') : [],
         source: optionalString(stored.source),
         run: optionalString(stored.run),
         // Prefs saved before the table existed (no `layout`) move to the table's own order.
@@ -78,7 +82,7 @@ export function parseQueuePrefs(raw: string | null): QueuePrefs {
             typeof stored.sort === 'string' && SORT_KEYS.includes(stored.sort) && 'layout' in stored
                 ? stored.sort
                 : DEFAULT_SORT,
-        kinds: Array.isArray(stored.kinds) ? stored.kinds.filter(isRoleKind) : [],
+        kinds,
         vcOnly: stored.vcOnly === true,
         layout: stored.layout === 'list' ? 'list' : 'table',
     };

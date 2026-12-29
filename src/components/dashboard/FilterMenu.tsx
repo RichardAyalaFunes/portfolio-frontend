@@ -19,18 +19,21 @@ export interface FilterMenuGroup {
 
 interface FilterMenuProps {
     ariaLabel: string;
-    /** Button text while nothing is selected ("All stages", "All lanes"). */
-    emptyLabel: string;
+    /** Button text. */
+    label: string;
+    /** Highlight the button: its selection is what the list shows. */
+    active: boolean;
     groups: FilterMenuGroup[];
     selected: ReadonlyArray<string>;
     onToggle: (id: string) => void;
     onClear: () => void;
-    /** Small muted text at the right of the button, e.g. how many roles the selection shows. */
-    trailing?: string;
 }
 
-/** A checkbox dropdown: pick any number of options; picking none means "all". */
-export function FilterMenu({ ariaLabel, emptyLabel, groups, selected, onToggle, onClear, trailing }: FilterMenuProps) {
+/**
+ * A checkbox dropdown: pick any number of options; picking none means "all".
+ * On phones the panel hangs from the nearest positioned parent, so it stays on screen.
+ */
+export function FilterMenu({ ariaLabel, label, active, groups, selected, onToggle, onClear }: FilterMenuProps) {
     const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
 
@@ -50,42 +53,38 @@ export function FilterMenu({ ariaLabel, emptyLabel, groups, selected, onToggle, 
         };
     }, [open]);
 
-    const selectedLabels = groups
-        .flatMap((group) => group.options)
-        .filter((option) => selected.includes(option.id))
-        .map((option) => option.label);
-    const buttonText = selectedLabels.length === 0 ? emptyLabel : selectedLabels.join(', ');
-
     return (
-        <div className="relative" ref={rootRef}>
+        <div className="sm:relative" ref={rootRef}>
             <button
                 type="button"
                 onClick={() => setOpen((v) => !v)}
                 // The name starts with the visible text, so voice control ("click All stages") and screen readers get the selection too.
-                aria-label={`${buttonText}, ${ariaLabel}`}
+                aria-label={`${label}, ${ariaLabel}`}
                 aria-expanded={open}
-                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs"
-                style={{ background: 'var(--db-surface-2)' }}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap"
+                style={{
+                    minHeight: 32,
+                    background: active ? 'var(--db-text)' : 'var(--db-surface-2)',
+                    color: active ? 'var(--db-bg)' : 'var(--db-text)',
+                    border: `1px solid ${active ? 'var(--db-text)' : 'var(--db-border)'}`,
+                }}
             >
-                <span className="truncate text-left">{buttonText}</span>
-                <span className="flex items-center gap-2 shrink-0">
-                    {trailing && <span style={{ color: 'var(--db-muted)' }}>{trailing}</span>}
-                    <ChevronDown size={14} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.2s' }} />
-                </span>
+                {label}
+                <ChevronDown size={14} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.2s' }} />
             </button>
 
             {open && (
                 <div
                     role="group"
                     aria-label={ariaLabel}
-                    className="absolute left-0 right-0 top-full mt-1 z-20 rounded-xl overflow-y-auto max-h-[70vh] flex flex-col"
+                    className="absolute left-0 top-full mt-1 z-20 rounded-xl overflow-y-auto max-h-[70vh] flex flex-col w-[min(340px,calc(100vw-2rem))]"
                     style={{ background: 'var(--db-surface)', border: '1px solid var(--db-border)' }}
                 >
                     {selected.length > 0 && (
                         <button
                             type="button"
                             onClick={onClear}
-                            className="text-left px-3 py-2 text-xs"
+                            className="shrink-0 text-left px-3 py-2 text-xs"
                             style={{ color: 'var(--db-accent)', borderBottom: '1px solid var(--db-border)', minHeight: 0 }}
                         >
                             Clear selection (show all)
