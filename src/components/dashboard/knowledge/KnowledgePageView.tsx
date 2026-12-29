@@ -5,6 +5,7 @@ import type { KnowledgeBacklink, KnowledgePage, KnowledgeSummary } from '../../.
 import { BlockList, InlineView } from './KnowledgeBlocks';
 import {
     LIBRARY_PATH,
+    NOTES_PATH,
     filterPages,
     formatDate,
     kindLabel,
@@ -13,6 +14,7 @@ import {
     spaceLabel,
     summaryShownInBody,
 } from './knowledgeModel.ts';
+import { visualHrefForNote } from './visual/visualLinks.ts';
 import { MarksContext, recordVisit, useKnowledgeIndex, useKnowledgePage, usePageMarks } from './useKnowledge';
 
 /** Scrolls whatever scroll container holds the page (the dashboard shell scrolls an inner div) to the top. */
@@ -69,7 +71,7 @@ function LibraryDrawer({ pages, current }: { pages: KnowledgeSummary[]; current:
                     </li>
                 ))}
             </ul>
-            <Link to={LIBRARY_PATH} className="k-drawer-all">
+            <Link to={NOTES_PATH} className="k-drawer-all">
                 Open the whole library
             </Link>
         </div>
@@ -194,7 +196,7 @@ export function KnowledgePageView({ slug }: { slug: string }) {
     if (error === 'missing') {
         return (
             <div className="k-shell" ref={root}>
-                <Link to={LIBRARY_PATH} className="k-back">
+                <Link to={NOTES_PATH} className="k-back">
                     <ArrowLeft size={16} aria-hidden="true" /> Library
                 </Link>
                 <div className="k-notice">
@@ -206,7 +208,7 @@ export function KnowledgePageView({ slug }: { slug: string }) {
     if (error === 'failed' && !data) {
         return (
             <div className="k-shell" ref={root}>
-                <Link to={LIBRARY_PATH} className="k-back">
+                <Link to={NOTES_PATH} className="k-back">
                     <ArrowLeft size={16} aria-hidden="true" /> Library
                 </Link>
                 <div className="k-notice">
@@ -233,7 +235,8 @@ export function KnowledgePageView({ slug }: { slug: string }) {
 
     const page = data.page;
     const outline = (page.body.outline ?? []).filter((entry) => entry.level <= 2);
-    const spaceHref = `${LIBRARY_PATH}${page.space === 'learn' ? '' : `?space=${page.space}`}`;
+    const visualHref = visualHrefForNote(page.slug);
+    const spaceHref = `${NOTES_PATH}${page.space === 'learn' ? '' : `?space=${page.space}`}`;
 
     return (
         <MarksContext.Provider value={marks}>
@@ -260,6 +263,11 @@ export function KnowledgePageView({ slug }: { slug: string }) {
                             </span>
                             <span>{page.read_minutes} min read</span>
                             {page.source_updated && <span>Updated {formatDate(page.source_updated)}</span>}
+                            {visualHref && (
+                                <Link to={visualHref} className="k-button k-button-quiet">
+                                    Visual lesson
+                                </Link>
+                            )}
                             <button
                                 type="button"
                                 className="k-button k-button-quiet"
