@@ -188,6 +188,10 @@ export function highlight(text: string, terms: string[]): HighlightPart[] {
 
 export const LIBRARY_PATH = '/dashboard/knowledge';
 
+/** The list and search of every full note; the library path itself opens the visual lessons. */
+export const NOTES_SLUG = 'notes';
+export const NOTES_PATH = `${LIBRARY_PATH}/${NOTES_SLUG}`;
+
 export function pageHref(slug: string, anchor?: string): string {
     return `${LIBRARY_PATH}/${slug}${anchor ? `#${anchor}` : ''}`;
 }

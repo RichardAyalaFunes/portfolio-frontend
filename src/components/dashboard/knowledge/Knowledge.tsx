@@ -1,16 +1,33 @@
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import '../../../styles/knowledge.css';
 import { KnowledgeHome } from './KnowledgeHome';
 import { KnowledgePageView } from './KnowledgePageView';
-import { slugFromPath } from './knowledgeModel.ts';
+import { NOTES_SLUG, slugFromPath } from './knowledgeModel.ts';
+import { VisualKnowledge } from './visual/VisualKnowledge';
+import { visualIdFromSlug } from './visual/visualLinks.ts';
 
 /**
- * /dashboard/knowledge: the library home, and /dashboard/knowledge/<slug> for one page. The slug is
- * the rest of the path (it contains slashes), and the page view is keyed by it so moving between
- * pages starts from a clean state.
+ * /dashboard/knowledge opens the visual lessons, /visual/<id> one of them, /notes the list and search
+ * of every full note, and any other path is the slug of one note (it contains slashes). The note view
+ * is keyed by its slug so moving between notes starts from a clean state.
  */
 export function Knowledge() {
     const params = useParams();
+    const [search] = useSearchParams();
     const slug = slugFromPath(params['*']);
-    return <div className="knowledge-scope">{slug ? <KnowledgePageView key={slug} slug={slug} /> : <KnowledgeHome />}</div>;
+    // Links saved before the visual lessons existed look like /dashboard/knowledge?space=practice.
+    const isNotes = slug === NOTES_SLUG || (slug === '' && search.has('space'));
+    const visualId = isNotes ? null : visualIdFromSlug(slug);
+
+    return (
+        <div className="knowledge-scope">
+            {isNotes ? (
+                <KnowledgeHome />
+            ) : visualId !== null ? (
+                <VisualKnowledge id={visualId} />
+            ) : (
+                <KnowledgePageView key={slug} slug={slug} />
+            )}
+        </div>
+    );
 }
