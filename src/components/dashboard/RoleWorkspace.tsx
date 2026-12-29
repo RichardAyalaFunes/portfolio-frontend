@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ExternalLink, X } from 'lucide-react';
 import { dashboardApi, type JobApplication } from '../../api/dashboardApi';
 import { RowActions, SrcBadge, StatusPill, fmtDay } from './RoleBits';
+import { statedSalary } from './cardText';
 import { mountNotesEditor, type NotesDoc, type RoleRef } from './notesEditor';
 import {
     LINK_KINDS,
     WS_STAGES,
     docOf,
+    hasLink,
     lastActivity,
     legacyStageFor,
     today,
@@ -68,7 +71,7 @@ export function RoleWorkspace({ app, roles, onSaved }: Props) {
     rolesRef.current = roles;
     useEffect(() => {
         if (!editorHost.current) return;
-        return mountNotesEditor(editorHost.current, docOf(app.workspace ?? {}, app.notes ?? ''), {
+        return mountNotesEditor(editorHost.current, docOf(app.workspace ?? {}), {
             roles: () => rolesRef.current.filter((r) => r.id !== app.id),
             onChange: (doc: NotesDoc) => change({ ...latest.current, doc }),
             onOpenRole: (id) => navigate(`/dashboard/${id}`),
@@ -95,7 +98,8 @@ export function RoleWorkspace({ app, roles, onSaved }: Props) {
     }
 
     const money = ws.money ?? {};
-    const links = ws.links?.length ? ws.links : app.jd_url ? [{ kind: 'Portal', url: app.jd_url }] : [];
+    const links = ws.links ?? [];
+    const listedPay = statedSalary(app.salary_text);
     const activity = [...(ws.activity ?? [])].sort((a, b) => b.date.localeCompare(a.date));
     const last = lastActivity(app);
     const label = 'text-xs pt-2' as const;
@@ -138,22 +142,39 @@ export function RoleWorkspace({ app, roles, onSaved }: Props) {
                 </div>
 
                 <span className={label} style={{ color: 'var(--db-muted)' }}>Salary</span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="flex flex-col gap-2 pt-1.5">
+                    <p className="text-sm">
+                        {listedPay ? (
+                            <>Listed: <b>{listedPay}</b></>
+                        ) : (
+                            <span style={{ color: 'var(--db-muted)' }}>Not listed in the posting</span>
+                        )}
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {(['offer', 'want', 'current'] as const).map((k) => (
                         <label key={k} className="text-[11px]" style={{ color: 'var(--db-muted)' }}>
-                            {k === 'offer' ? 'They offer' : k === 'want' ? 'You want' : 'Current (if asked)'}
+                            {k === 'offer' ? 'They told you' : k === 'want' ? 'You want' : 'Current (if asked)'}
                             <input
                                 className={input}
                                 value={money[k] ?? ''}
-                                placeholder={k === 'offer' && app.salary_text ? app.salary_text : ''}
                                 onChange={(e) => change({ ...ws, money: { ...money, [k]: e.target.value } })}
                             />
                         </label>
                     ))}
+                    </div>
                 </div>
 
                 <span className={label} style={{ color: 'var(--db-muted)' }}>Links</span>
                 <div className="flex flex-col gap-1.5">
+                    {app.jd_url && !hasLink(links, app.jd_url) && (
+                        <div className="flex gap-1.5 items-center text-sm">
+                            <span className="shrink-0 px-2 py-1">Posting</span>
+                            <span className="flex-1 min-w-0 truncate" style={{ color: 'var(--db-muted)' }} title={app.jd_url}>
+                                {app.jd_url.replace(/^https?:\/\/(www\.)?/, '')}
+                            </span>
+                            <OpenLink url={app.jd_url} />
+                        </div>
+                    )}
                     {links.map((l, i) => (
                         <div key={i} className="flex gap-1.5">
                             <select
@@ -168,7 +189,16 @@ export function RoleWorkspace({ app, roles, onSaved }: Props) {
                                 value={l.url}
                                 onChange={(e) => change({ ...ws, links: links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) })}
                             />
-                            {l.url && <a href={l.url} target="_blank" rel="noreferrer" className="text-xs self-center" style={{ color: 'var(--db-accent)' }}>open</a>}
+                            {l.url && <OpenLink url={l.url} />}
+                            <button
+                                onClick={() => change({ ...ws, links: links.filter((_, j) => j !== i) }, { now: true })}
+                                aria-label={`Remove ${l.kind} link`}
+                                title="Remove link"
+                                className="shrink-0 px-1.5 rounded-lg"
+                                style={{ minHeight: 32, color: 'var(--db-muted)' }}
+                            >
+                                <X size={14} />
+                            </button>
                         </div>
                     ))}
                     <button className="self-start text-xs px-2 py-1 rounded-lg" style={{ minHeight: 0, background: 'var(--db-surface-2)' }} onClick={() => change({ ...ws, links: [...links, { kind: 'LinkedIn', url: '' }] })}>
@@ -226,8 +256,23 @@ export function RoleWorkspace({ app, roles, onSaved }: Props) {
 
             <section>
                 <h3 className="font-medium">Notes and pages</h3>
+                <p className="text-xs" style={{ color: 'var(--db-muted)' }}>For you: interview prep, transcripts, research.</p>
                 <div ref={editorHost} className="mt-2" />
             </section>
         </div>
+    );
+}
+
+function OpenLink({ url }: { url: string }) {
+    return (
+        <a
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium"
+            style={{ background: 'var(--db-surface-2)', color: 'var(--db-accent)' }}
+        >
+            Open <ExternalLink size={12} />
+        </a>
     );
 }

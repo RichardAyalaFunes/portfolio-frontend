@@ -56,3 +56,35 @@ export function saveDrawerWidth(width: number, storage: WidthStorage | null = br
         // Storage unavailable: the width just will not persist.
     }
 }
+
+// ── The role panel (table layout), dragged by its left edge ────────────────
+
+export const DEFAULT_ROLE_PANEL_WIDTH = 860;
+export const MIN_ROLE_PANEL_WIDTH = 420;
+/** How much of the table always stays visible beside the panel (and clickable, to close it). */
+export const ROLE_PANEL_GAP = 80;
+
+export const ROLE_PANEL_WIDTH_KEY = 'dashboard_role_panel_width';
+
+export function clampRolePanelWidth(width: number, viewport: number): number {
+    return Math.max(MIN_ROLE_PANEL_WIDTH, Math.min(viewport - ROLE_PANEL_GAP, Math.round(width)));
+}
+
+/** The width he last chose. Not clamped here: the window can be resized later, so that happens at render. */
+export function loadRolePanelWidth(storage: WidthStorage | null = browserStorage()): number {
+    try {
+        const width = Number(storage?.getItem(ROLE_PANEL_WIDTH_KEY) || NaN);
+        if (Number.isFinite(width) && width >= MIN_ROLE_PANEL_WIDTH) return width;
+    } catch {
+        // Storage unavailable: use the default.
+    }
+    return DEFAULT_ROLE_PANEL_WIDTH;
+}
+
+export function saveRolePanelWidth(width: number, storage: WidthStorage | null = browserStorage()): void {
+    try {
+        storage?.setItem(ROLE_PANEL_WIDTH_KEY, String(width));
+    } catch {
+        // Storage unavailable: the width just will not persist.
+    }
+}
