@@ -274,9 +274,32 @@ export function sortSection<T extends Role>(rows: ReadonlyArray<T>, by: 'score' 
     return out;
 }
 
-/** Seed the notes doc from the old plain-text note, one paragraph per line, the first time a role is opened. */
-export function docOf(ws: Workspace, legacyNotes: string): { blocks: DocBlock[]; pages: DocPage[] } {
+/** The role's own notes doc, or an empty one. The plain-text `notes` field is separate: it is the feedback the search agent reads. */
+export function docOf(ws: Workspace): { blocks: DocBlock[]; pages: DocPage[] } {
     if (ws.doc && (ws.doc.blocks.length || ws.doc.pages.length)) return ws.doc;
-    const lines = legacyNotes.split('\n').filter((l) => l.trim());
-    return { blocks: lines.length ? lines.map((x) => ({ t: 'p' as const, x })) : [{ t: 'p', x: '' }], pages: [] };
+    return { blocks: [{ t: 'p', x: '' }], pages: [] };
+}
+
+export type HeadingLevel = 1 | 2 | 3;
+
+/**
+ * Headings are stored as one block type ('h', the only one the backend accepts) with the level
+ * as a Markdown prefix in the text: "Prep" is level 1, "## Prep" level 2, "### Prep" level 3.
+ */
+export function parseHeading(x: string): { level: HeadingLevel; text: string } {
+    const m = /^(#{1,3}) (.*)$/s.exec(x);
+    return m ? { level: m[1].length as HeadingLevel, text: m[2] } : { level: 1, text: x };
+}
+
+export function formatHeading(level: HeadingLevel, text: string): string {
+    return level === 1 ? text : `${'#'.repeat(level)} ${text}`;
+}
+
+// ── Links and pay ───────────────────────────────────────────────────────────
+
+const urlKey = (url: string) => url.trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '');
+
+/** True when the posting's own URL is already one of the saved links, so it is not shown twice. */
+export function hasLink(links: ReadonlyArray<{ url: string }>, url: string): boolean {
+    return links.some((l) => urlKey(l.url) === urlKey(url));
 }

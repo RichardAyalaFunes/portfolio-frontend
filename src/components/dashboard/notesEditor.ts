@@ -3,12 +3,12 @@
  * per block is far simpler to drive directly than through React reconciliation).
  *
  * Shortcuts: "/" block menu, "@" new sub-page or link to another role, "| " or "> " quote,
- * "```" code block, `x` inline code, "- " bullet, "[] " to-do, "# " heading, Enter new block,
- * Backspace on an empty block turns it back into text / removes it. Sub-pages open inside the
+ * "```" code block, `x` inline code, "- " bullet, "[] " to-do, "# " / "## " / "### " headings,
+ * Enter new block, Up / Down move between lines across blocks, Backspace on an empty block turns it back into text / removes it. Sub-pages open inside the
  * editor with a breadcrumb.
  */
 
-import type { DocBlock, DocPage } from './workspaceModel';
+import { formatHeading, parseHeading, type DocBlock, type DocPage, type HeadingLevel } from './workspaceModel';
 
 export interface NotesDoc {
     blocks: DocBlock[];
@@ -26,8 +26,12 @@ interface Options {
     onOpenRole: (id: string) => void;
 }
 
+/** While editing, a heading's level lives beside its text instead of inside it. */
+type Block = DocBlock & { lvl?: HeadingLevel };
+
+// An empty paragraph shows nothing: the key list under the editor is the only hint.
 const PH: Record<string, string> = {
-    p: "Type '/' for blocks, '@' for a page",
+    p: '',
     h: 'Heading',
     li: 'List item',
     todo: 'To-do',
@@ -36,11 +40,13 @@ const PH: Record<string, string> = {
     sub: '',
 };
 
-const PREFIX: ReadonlyArray<[RegExp, DocBlock['t']]> = [
+const PREFIX: ReadonlyArray<[RegExp, DocBlock['t'], HeadingLevel?]> = [
     [/^(\||>)\s$/, 'q'],
     [/^[-*]\s$/, 'li'],
     [/^\[\]\s$/, 'todo'],
-    [/^#\s$/, 'h'],
+    [/^#\s$/, 'h', 1],
+    [/^##\s$/, 'h', 2],
+    [/^###\s$/, 'h', 3],
     [/^```$/, 'code'],
 ];
 
@@ -49,6 +55,15 @@ const esc = (s: string) =>
 const inline = (s: string) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
 const uid = () => Math.random().toString(36).slice(2, 10);
 
+const toEditor = (list: DocBlock[]): Block[] =>
+    list.map((b) => {
+        if (b.t !== 'h') return b;
+        const { level, text } = parseHeading(b.x);
+        return { ...b, x: text, lvl: level };
+    });
+const toStored = (list: Block[]): DocBlock[] =>
+    list.map(({ lvl, ...b }) => (b.t === 'h' ? { ...b, x: formatHeading(lvl ?? 1, b.x) } : b));
+
 interface MenuItem {
     label: string;
     hint: string;
@@ -56,12 +71,16 @@ interface MenuItem {
 }
 
 export function mountNotesEditor(host: HTMLElement, initial: NotesDoc, opts: Options): () => void {
-    const doc: NotesDoc = JSON.parse(JSON.stringify(initial));
+    const doc: { blocks: Block[]; pages: Array<Omit<DocPage, 'blocks'> & { blocks: Block[] }> } = JSON.parse(
+        JSON.stringify({ blocks: toEditor(initial.blocks), pages: initial.pages.map((p) => ({ ...p, blocks: toEditor(p.blocks) })) }),
+    );
+    /** The column the caret keeps while moving up and down, as in any text editor. */
+    let goalX: number | null = null;
     let pageId: string | null = null;
     let menu: { el: HTMLElement; kind: 'slash' | 'at'; filter: string; hl: number; items: MenuItem[] } | null = null;
 
     host.classList.add('notes-editor');
-    host.innerHTML = '<div class="ne-crumbs"></div><input class="ne-title" aria-label="Page title"><div class="ne-body"></div><div class="ne-menu" role="listbox"></div><div class="ne-keys"><span><code>/</code> menu</span><span><code>@</code> page or role</span><span><code>|</code> quote</span><span><code>```</code> code</span><span><code>-</code> bullet</span><span><code>[]</code> to-do</span><span><code>#</code> heading</span></div>';
+    host.innerHTML = '<div class="ne-crumbs"></div><input class="ne-title" aria-label="Page title"><div class="ne-body"></div><div class="ne-menu" role="listbox"></div><div class="ne-keys"><span><code>/</code> menu</span><span><code>@</code> page or role</span><span><code>|</code> quote</span><span><code>```</code> code</span><span><code>-</code> bullet</span><span><code>[]</code> to-do</span><span><code>#</code> <code>##</code> <code>###</code> headings</span></div>';
     const crumbs = host.querySelector<HTMLElement>('.ne-crumbs')!;
     const title = host.querySelector<HTMLInputElement>('.ne-title')!;
     const body = host.querySelector<HTMLElement>('.ne-body')!;
@@ -74,15 +93,15 @@ export function mountNotesEditor(host: HTMLElement, initial: NotesDoc, opts: Opt
         if (!list.length) list.push({ t: 'p', x: '' });
         return list;
     };
-    const emit = () => opts.onChange(JSON.parse(JSON.stringify(doc)));
+    const emit = () => opts.onChange({ blocks: toStored(doc.blocks), pages: doc.pages.map((p) => ({ ...p, blocks: toStored(p.blocks) })) });
 
-    function blockHtml(b: DocBlock, i: number): string {
+    function blockHtml(b: Block, i: number): string {
         if (b.t === 'sub') {
             const label = b.page ? doc.pages.find((p) => p.id === b.page)?.title ?? b.x : b.x;
             return `<div class="ne-blk" data-t="sub" data-i="${i}" tabindex="0">${esc(label || 'Untitled')}</div>`;
         }
         const html = b.t === 'code' ? esc(b.x) : inline(b.x);
-        return `<div class="ne-blk" contenteditable="true" data-t="${b.t}" data-i="${i}" data-ph="${PH[b.t]}"${b.done ? ' data-done' : ''}>${html}</div>`;
+        return `<div class="ne-blk" contenteditable="true" data-t="${b.t}" data-i="${i}" data-ph="${b.t === 'h' ? `${PH.h} ${b.lvl ?? 1}` : PH[b.t]}"${b.t === 'h' ? ` data-lvl="${b.lvl ?? 1}"` : ''}${b.done ? ' data-done' : ''}>${html}</div>`;
     }
 
     function render(focus?: number) {
@@ -132,12 +151,12 @@ export function mountNotesEditor(host: HTMLElement, initial: NotesDoc, opts: Opt
     function items(kind: 'slash' | 'at', f: string): MenuItem[] {
         const q = f.toLowerCase();
         if (kind === 'slash') {
-            const opts2: Array<[string, DocBlock['t'], string]> = [
-                ['Text', 'p', ''], ['Heading', 'h', '#'], ['Bullet list', 'li', '-'], ['To-do', 'todo', '[]'],
+            const opts2: Array<[string, DocBlock['t'], string, HeadingLevel?]> = [
+                ['Text', 'p', ''], ['Heading 1', 'h', '#', 1], ['Heading 2', 'h', '##', 2], ['Heading 3', 'h', '###', 3], ['Bullet list', 'li', '-'], ['To-do', 'todo', '[]'],
                 ['Quote', 'q', '|'], ['Code', 'code', '```'], ['Sub-page', 'sub', '@'],
             ];
-            return opts2.filter(([l]) => l.toLowerCase().includes(q)).map(([label, t, hint]) => ({
-                label, hint, act: () => (t === 'sub' ? newPage('') : convert(t)),
+            return opts2.filter(([l]) => l.toLowerCase().includes(q)).map(([label, t, hint, lvl]) => ({
+                label, hint, act: () => (t === 'sub' ? newPage('') : convert(t, lvl)),
             }));
         }
         const list: MenuItem[] = [{ label: `New page${f ? `: ${f}` : ''}`, hint: 'page', act: () => newPage(f) }];
@@ -175,14 +194,15 @@ export function mountNotesEditor(host: HTMLElement, initial: NotesDoc, opts: Opt
         hideMenu();
         emit();
     }
-    function convert(t: DocBlock['t']) {
+    function convert(t: DocBlock['t'], lvl?: HeadingLevel) {
         const i = stripTrigger();
         blocks()[i].t = t;
+        blocks()[i].lvl = lvl;
         render(i);
     }
     function newPage(name: string) {
         const i = stripTrigger();
-        const p: DocPage = { id: uid(), title: name || 'Untitled', blocks: [{ t: 'p', x: '' }] };
+        const p = { id: uid(), title: name || 'Untitled', blocks: [{ t: 'p', x: '' }] as Block[] };
         doc.pages.push(p);
         blocks().splice(i + 1, 0, { t: 'sub', x: p.title, page: p.id }, { t: 'p', x: '' });
         render(i + 2);
@@ -200,6 +220,98 @@ export function mountNotesEditor(host: HTMLElement, initial: NotesDoc, opts: Opt
         }
     }
 
+    // ── moving between blocks ──
+    const blockAt = (i: number) => body.querySelector<HTMLElement>(`.ne-blk[data-i="${i}"]`);
+
+    /** Where the caret is drawn, or null when the browser gives no box for it (an empty line). */
+    function caretRect(): DOMRect | null {
+        const sel = getSelection();
+        if (!sel?.rangeCount) return null;
+        const r = sel.getRangeAt(0).cloneRange();
+        r.collapse(false);
+        return r.getClientRects()[0] ?? null;
+    }
+    /** The boxes of a block's first and last drawn lines (a long paragraph wraps into several). */
+    function lineRects(el: HTMLElement): { first: DOMRect; last: DOMRect } | null {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        const rects = [...r.getClientRects()].filter((x) => x.height > 0);
+        if (!rects.length) return null;
+        return {
+            first: rects.reduce((a, b) => (b.top < a.top ? b : a)),
+            last: rects.reduce((a, b) => (b.bottom > a.bottom ? b : a)),
+        };
+    }
+    function onEdgeLine(el: HTMLElement, dir: -1 | 1): boolean {
+        const text = el.innerText.replace(/\n$/, '');
+        if (!text) return true;
+        const at = caretRect();
+        const lines = lineRects(el);
+        if (at && lines) {
+            const middle = (at.top + at.bottom) / 2;
+            return dir < 0 ? middle < lines.first.bottom : middle > lines.last.top;
+        }
+        const pos = caret(el);
+        return dir < 0 ? !text.slice(0, pos).includes('\n') : !text.slice(pos).includes('\n');
+    }
+    function pointRange(x: number, y: number): Range | null {
+        if (document.caretPositionFromPoint) {
+            const p = document.caretPositionFromPoint(x, y);
+            if (!p) return null;
+            const r = document.createRange();
+            r.setStart(p.offsetNode, p.offset);
+            return r;
+        }
+        return document.caretRangeFromPoint?.(x, y) ?? null;
+    }
+    /** Put the caret in block `i`: on its near line at column `x`, or at its start or end when there is no column. */
+    function enterBlock(i: number, dir: -1 | 1, x: number | null) {
+        const el = blockAt(i);
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: 'nearest' });
+        if (!el.isContentEditable) return;
+        const lines = lineRects(el);
+        let range: Range | null = null;
+        if (x !== null && lines) {
+            const line = dir > 0 ? lines.first : lines.last;
+            const box = el.getBoundingClientRect();
+            range = pointRange(Math.min(Math.max(x, box.left + 1), box.right - 1), (line.top + line.bottom) / 2);
+        }
+        if (!range || !el.contains(range.startContainer)) {
+            range = document.createRange();
+            range.selectNodeContents(el);
+            range.collapse(dir > 0);
+        }
+        range.collapse(true);
+        const sel = getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+    }
+    /** Arrow keys that leave the block; anything else is left to the browser. Returns true when handled. */
+    function moveByArrow(e: KeyboardEvent, el: HTMLElement, i: number): boolean {
+        if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
+        const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+        const dir = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1;
+        const editable = el.isContentEditable;
+        if (vertical) {
+            goalX ??= caretRect()?.left ?? el.getBoundingClientRect().left;
+            if (editable && !onEdgeLine(el, dir)) return false;
+        } else if (editable) {
+            const sel = getSelection();
+            const end = textOf(el).replace(/`|\n$/g, '').length;
+            if (!sel?.isCollapsed || (dir < 0 ? caret(el) > 0 : caret(el) < end)) return false;
+        }
+        const next = i + dir;
+        if (next < 0) {
+            if (!vertical || !page()) return false;
+            title.focus();
+        } else if (next >= blocks().length) return false;
+        else enterBlock(next, dir, vertical ? goalX : null);
+        e.preventDefault();
+        return true;
+    }
+
     // ── events ──
     function onInput(e: Event) {
         const el = (e.target as HTMLElement).closest<HTMLElement>('.ne-blk');
@@ -208,9 +320,10 @@ export function mountNotesEditor(host: HTMLElement, initial: NotesDoc, opts: Opt
         const b = blocks()[i];
         const txt = el.innerText;
         if (b.t !== 'code') {
-            for (const [re, t] of PREFIX)
+            for (const [re, t, lvl] of PREFIX)
                 if (re.test(txt)) {
                     b.t = t;
+                    b.lvl = lvl;
                     b.x = '';
                     render(i);
                     emit();
@@ -242,9 +355,16 @@ export function mountNotesEditor(host: HTMLElement, initial: NotesDoc, opts: Opt
             else return pick(menu.hl);
             return showMenu(menu.el, menu.kind, menu.filter);
         }
+        if (e.target === title && (e.key === 'ArrowDown' || e.key === 'Enter')) {
+            e.preventDefault();
+            enterBlock(0, 1, null);
+            return;
+        }
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') goalX = null;
         const el = (e.target as HTMLElement).closest<HTMLElement>('.ne-blk');
         if (!el) return;
         const i = indexOf(el);
+        if (e.key.startsWith('Arrow') && moveByArrow(e, el, i)) return;
         const list = blocks();
         const b = list[i];
         if (b.t === 'sub') {
@@ -291,6 +411,14 @@ export function mountNotesEditor(host: HTMLElement, initial: NotesDoc, opts: Opt
 
     function onClick(e: MouseEvent) {
         const t = e.target as HTMLElement;
+        goalX = null;
+        if (t === body) {
+            // Below the last line (or on the padding): write at the end, on a fresh line if it ends in a link.
+            const list = blocks();
+            if (list[list.length - 1].t === 'sub') list.push({ t: 'p', x: '' });
+            render(list.length - 1);
+            return;
+        }
         if (t.closest('[data-crumb]')) {
             pageId = null;
             render();
