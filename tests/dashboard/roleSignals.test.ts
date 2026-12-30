@@ -35,21 +35,21 @@ describe('scoreTier', () => {
 describe('matchesSearch', () => {
     const app = {
         title: 'AI Engineer',
-        company: 'Mappa',
-        jd_url: 'https://www.linkedin.com/jobs/view/4496607598/?trk=x',
-        postings: [{ id: 'p', url: 'https://jobs.ashbyhq.com/mappa/1', source: 'ashby' }],
+        company: 'Acme Labs',
+        jd_url: 'https://www.linkedin.com/jobs/view/7000000001/?trk=x',
+        postings: [{ id: 'p', url: 'https://jobs.ashbyhq.com/acme-labs/1', source: 'ashby' }],
         tags: ['location_unsure'],
-        notes: 'Talked to Lucas',
+        notes: 'Talked to Sam',
     };
     it('matches title, company, notes and tags', () => {
-        assert.ok(matchesSearch(app, 'mappa'));
-        assert.ok(matchesSearch(app, 'lucas'));
+        assert.ok(matchesSearch(app, 'acme'));
+        assert.ok(matchesSearch(app, 'sam'));
         assert.ok(matchesSearch(app, 'location'));
         assert.ok(!matchesSearch(app, 'stripe'));
     });
     it('matches a pasted link against any posting link, ignoring protocol, www and query', () => {
-        assert.ok(matchesSearch(app, 'https://linkedin.com/jobs/view/4496607598'));
-        assert.ok(matchesSearch(app, 'https://jobs.ashbyhq.com/mappa/1?utm=1'));
+        assert.ok(matchesSearch(app, 'https://linkedin.com/jobs/view/7000000001'));
+        assert.ok(matchesSearch(app, 'https://jobs.ashbyhq.com/acme-labs/1?utm=1'));
         assert.ok(!matchesSearch(app, 'https://linkedin.com/jobs/view/1'));
     });
 });
